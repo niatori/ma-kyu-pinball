@@ -1,0 +1,685 @@
+const app = document.getElementById("app");
+const WIDTH = 800;
+const HEIGHT = 1000;
+const LIMITS = [130, 220, 330];
+const LABELS = ["A", "B", "C"];
+const COLORS = ["#55f3ff", "#ff52da", "#b8ff65"];
+const STORAGE = "ma-kyu-pinball-v1";
+
+let screen = "setup";
+let strokes = [[], [], []];
+let activeStroke = 0;
+let drawing = false;
+let game = null;
+let animationFrame = 0;
+let previousTime = 0;
+let audioContext = null;
+let musicNodes = [];
+let flippers = { left: false, right: false };
+let savedTotals = loadTotals();
+let activeTotalKey = "";
+
+function loadTotals() {
+  try {
+    const data = JSON.parse(localStorage.getItem(STORAGE) || "{}");
+    return data && typeof data === "object" ? data : {};
+  } catch (error) {
+    console.error("Could not read saved scores.", error);
+    return {};
+  }
+}
+
+function saveTotals() {
+  try {
+    localStorage.setItem(STORAGE, JSON.stringify(savedTotals));
+  } catch (error) {
+    console.error("Could not save scores.", error);
+    toast("スコアを保存できませんでした。");
+  }
+}
+
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"']/g, char => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  })[char]);
+}
+
+function strokeLength(points) {
+  return points.slice(1).reduce((sum, point, index) => {
+    const prev = points[index];
+    return sum + Math.hypot(point.x - prev.x, point.y - prev.y);
+  }, 0);
+}
+
+function strokeHash() {
+  return strokes.map(points => points.map(p => `${Math.round(p.x / 5)},${Math.round(p.y / 5)}`).join(";")).join("|");
+}
+
+function renderSetup() {
+  screen = "setup";
+  cancelAnimationFrame(animationFrame);
+  app.innerHTML = `
+    <main class="shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="魔球ピンボール ホーム"><span class="brand-icon">✳</span><span><b>魔球ピンボール</b><small>NEON SKILL PINBALL</small></span></a>
+        <div class="top-status"><span class="live-dot"></span> ARCADE MODE <span class="status-divider">/</span> 1 BALL</div>
+      </header>
+      <section class="intro">
+        <div class="intro-copy">
+          <div class="eyebrow"><span>01</span> DRAW YOUR MAGIC</div>
+          <h1>描いた軌跡が、<br><em>魔球</em>になる。</h1>
+          <p>３つの軌跡を描いて、ネオンピンボールに挑もう。スキル中はボールが線の通りに駆け抜け、ぶつかったターゲットの得点もそのまま獲得。</p>
+          <div class="feature-list"><span>✦ 一筆書きスキルを登録</span><span>✦ バンパーでスコアアップ</span><span>✦ ハイスコアを保存</span></div>
+        </div>
+        <div class="setup-board-wrap"><canvas id="setup-board" width="${WIDTH}" height="${HEIGHT}" aria-label="ネオンピンボール台のプレビュー"></canvas><div class="board-caption">PINBALL TABLE <span>NO. 07</span></div></div>
+      </section>
+      <section class="skill-setup">
+        <div class="section-title"><div><div class="eyebrow"><span>02</span> CREATE YOUR SKILLS</div><h2>魔球の軌跡を描こう</h2></div><p>ドラッグして一筆書き。線の長さはスキルごとに異なります。</p></div>
+        <div class="draw-layout">
+          <div class="draw-card">
+            <div class="draw-toolbar"><div class="skill-tabs">${LABELS.map((label, i) => `<button class="skill-tab${i === activeStroke ? " active" : ""}" data-skill-tab="${i}" style="--skill:${COLORS[i]}"><b>${label}</b><span>${["SHORT", "MEDIUM", "LONG"][i]}</span></button>`).join("")}</div><button class="clear-btn" data-action="clear-stroke">消去 ↺</button></div>
+            <div class="draw-canvas-wrap"><canvas id="draw-canvas" width="600" height="300" aria-label="スキルの線を描く領域"></canvas><span class="draw-hint">ここに一筆書き</span><span class="draw-start">START ●</span></div>
+            <div class="draw-meter"><span>線の長さ</span><div class="meter-track"><i id="meter-fill"></i></div><b id="meter-value">0 / ${LIMITS[activeStroke]}</b></div>
+          </div>
+          <aside class="skill-guide">
+            <div class="guide-head"><span class="guide-orbit">✧</span><div><b>SKILL BLUEPRINT</b><small>スキル設計図</small></div></div>
+            <p class="guide-text">線の形は自由。長さの上限以内で、スタートからゴールまで一筆で描こう。</p>
+            <div class="skill-guide-list">${LABELS.map((label, i) => `<div class="guide-row"><span style="color:${COLORS[i]}">${label}</span><div><b>スキル ${label}</b><small>上限 ${LIMITS[i]} px　/　CT ${[5, 10, 15][i]} 秒</small></div><strong id="skill-state-${i}">未登録</strong></div>`).join("")}</div>
+            <button class="launch-button" data-action="start" id="start-button" disabled><span>ピンボールを始める</span><b>↗</b></button>
+            <small class="guide-foot">３つのスキルを登録するとプレイできます</small>
+          </aside>
+        </div>
+      </section>
+      <footer class="footer"><span>魔球ピンボール</span><span>FLIPPERS: ← → / SPACE</span></footer>
+    </main>`;
+  drawStaticBoard(document.getElementById("setup-board"));
+  const canvas = document.getElementById("draw-canvas");
+  paintStroke();
+  canvas.addEventListener("pointerdown", beginStroke);
+  canvas.addEventListener("pointermove", moveStroke);
+  canvas.addEventListener("pointerup", endStroke);
+  canvas.addEventListener("pointercancel", endStroke);
+  app.querySelectorAll("[data-skill-tab]").forEach(button => button.addEventListener("click", () => {
+    activeStroke = Number(button.dataset.skillTab);
+    paintStroke();
+  }));
+  app.querySelector('[data-action="clear-stroke"]').addEventListener("click", () => {
+    strokes[activeStroke] = [];
+    paintStroke();
+  });
+  app.querySelector('[data-action="start"]').addEventListener("click", startGame);
+}
+
+function pointFromEvent(event, canvas) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: Math.max(0, Math.min(canvas.width, (event.clientX - rect.left) * canvas.width / rect.width)),
+    y: Math.max(0, Math.min(canvas.height, (event.clientY - rect.top) * canvas.height / rect.height))
+  };
+}
+
+function beginStroke(event) {
+  const canvas = event.currentTarget;
+  drawing = true;
+  strokes[activeStroke] = [pointFromEvent(event, canvas)];
+  canvas.setPointerCapture(event.pointerId);
+  paintStroke();
+}
+
+function moveStroke(event) {
+  if (!drawing) return;
+  const canvas = event.currentTarget;
+  const point = pointFromEvent(event, canvas);
+  const points = strokes[activeStroke];
+  if (Math.hypot(point.x - points[points.length - 1].x, point.y - points[points.length - 1].y) < 3) return;
+  points.push(point);
+  const len = strokeLength(points);
+  if (len > LIMITS[activeStroke]) {
+    let remaining = LIMITS[activeStroke] - strokeLength(points.slice(0, -1));
+    const previous = points[points.length - 2];
+    const distance = Math.hypot(point.x - previous.x, point.y - previous.y);
+    const ratio = Math.max(0, remaining / distance);
+    points[points.length - 1] = { x: previous.x + (point.x - previous.x) * ratio, y: previous.y + (point.y - previous.y) * ratio };
+    drawing = false;
+  }
+  paintStroke();
+}
+
+function endStroke() {
+  drawing = false;
+  paintStroke();
+}
+
+function paintStroke() {
+  const canvas = document.getElementById("draw-canvas");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.strokeStyle = "#26313c";
+  ctx.lineWidth = 1;
+  for (let x = 25; x < canvas.width; x += 25) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+  }
+  for (let y = 25; y < canvas.height; y += 25) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+  }
+  const points = strokes[activeStroke];
+  if (points.length > 1) {
+    ctx.beginPath();
+    points.forEach((point, index) => index ? ctx.lineTo(point.x, point.y) : ctx.moveTo(point.x, point.y));
+    ctx.strokeStyle = COLORS[activeStroke]; ctx.lineWidth = 4; ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.shadowColor = COLORS[activeStroke]; ctx.shadowBlur = 14; ctx.stroke(); ctx.shadowBlur = 0;
+    ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(points[0].x, points[0].y, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = COLORS[activeStroke]; ctx.beginPath(); ctx.arc(points[points.length - 1].x, points[points.length - 1].y, 5, 0, Math.PI * 2); ctx.fill();
+  } else if (points.length === 1) {
+    ctx.fillStyle = COLORS[activeStroke]; ctx.beginPath(); ctx.arc(points[0].x, points[0].y, 5, 0, Math.PI * 2); ctx.fill();
+  }
+  document.querySelectorAll(".skill-tab").forEach((tab, i) => tab.classList.toggle("active", i === activeStroke));
+  const length = Math.round(strokeLength(points));
+  const fill = document.getElementById("meter-fill");
+  const value = document.getElementById("meter-value");
+  if (fill) fill.style.width = `${Math.min(100, length / LIMITS[activeStroke] * 100)}%`;
+  if (value) value.textContent = `${length} / ${LIMITS[activeStroke]} px`;
+  LABELS.forEach((_, i) => {
+    const state = document.getElementById(`skill-state-${i}`);
+    if (state) state.textContent = strokes[i].length > 1 ? `${Math.round(strokeLength(strokes[i]))} px` : "未登録";
+  });
+  const start = document.getElementById("start-button");
+  if (start) start.disabled = !strokes.every(path => path.length >= 2 && strokeLength(path) >= 30);
+  canvas.parentElement.classList.toggle("has-drawing", points.length > 1);
+}
+
+function drawStaticBoard(canvas) {
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  drawBoard(ctx, null, false);
+}
+
+function drawBoard(ctx, state, showEffects = true) {
+  ctx.clearRect(0, 0, WIDTH, HEIGHT);
+  const bg = ctx.createLinearGradient(0, 0, WIDTH, HEIGHT);
+  bg.addColorStop(0, "#0b111c"); bg.addColorStop(.55, "#111a27"); bg.addColorStop(1, "#080d16");
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  ctx.save();
+  ctx.beginPath(); ctx.moveTo(92, 48); ctx.lineTo(708, 48); ctx.lineTo(750, 900); ctx.lineTo(50, 900); ctx.closePath();
+  ctx.fillStyle = "#101b28"; ctx.fill();
+  ctx.strokeStyle = "#55f3ff"; ctx.lineWidth = 5; ctx.shadowColor = "#27dfff"; ctx.shadowBlur = 22; ctx.stroke(); ctx.shadowBlur = 0;
+  ctx.strokeStyle = "rgba(85,243,255,.14)"; ctx.lineWidth = 1;
+  for (let i = 1; i < 10; i++) {
+    const y = 70 + i * 82, inset = (y - 48) * .05;
+    ctx.beginPath(); ctx.moveTo(92 + inset, y); ctx.lineTo(708 - inset, y); ctx.stroke();
+  }
+  ctx.fillStyle = "#09101a"; ctx.fillRect(652, 60, 75, 760);
+  ctx.strokeStyle = "#375366"; ctx.lineWidth = 2; ctx.strokeRect(652, 60, 75, 760);
+  ctx.fillStyle = "rgba(255,255,255,.45)"; ctx.font = "14px sans-serif"; ctx.fillText("LAUNCH", 661, 93);
+  bumper(ctx, 275, 260, 42, "#55f3ff", "10");
+  bumper(ctx, 425, 218, 48, "#ff52da", "20");
+  bumper(ctx, 545, 310, 38, "#b8ff65", "10");
+  bumper(ctx, 375, 390, 36, "#ffb84e", "15");
+  target(ctx, 190, 450, "50", "#ff52da");
+  target(ctx, 310, 490, "30", "#55f3ff");
+  target(ctx, 475, 470, "50", "#b8ff65");
+  target(ctx, 570, 540, "30", "#ffb84e");
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath(); ctx.arc(215 + i * 180, 130, 11, 0, Math.PI * 2); ctx.fillStyle = i === 1 ? "#ff52da" : "#55f3ff"; ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 13; ctx.fill(); ctx.shadowBlur = 0;
+  }
+  ctx.strokeStyle = "#395064"; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.moveTo(85, 695); ctx.lineTo(160, 735); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(715, 695); ctx.lineTo(640, 735); ctx.stroke();
+  drawFlipper(ctx, 295, 816, 0, state && flippers.left, "#55f3ff");
+  drawFlipper(ctx, 505, 816, Math.PI, state && flippers.right, "#ff52da");
+  ctx.beginPath(); ctx.arc(400, 900, 92, Math.PI, 0); ctx.strokeStyle = "#ff3c73"; ctx.lineWidth = 3; ctx.shadowColor = "#ff3c73"; ctx.shadowBlur = 15; ctx.stroke(); ctx.shadowBlur = 0;
+  ctx.fillStyle = "#ff688c"; ctx.font = "bold 15px sans-serif"; ctx.textAlign = "center"; ctx.fillText("DRAIN", 400, 886); ctx.textAlign = "left";
+  if (state) {
+    state.effects = state.effects.filter(effect => performance.now() - effect.time < 420);
+    if (showEffects && !state.skillAnimation) state.effects.forEach(effect => {
+      const progress = (performance.now() - effect.time) / 420;
+      ctx.beginPath(); ctx.arc(effect.x, effect.y, 13 + progress * 48, 0, Math.PI * 2);
+      ctx.strokeStyle = `${effect.color}${Math.round((1 - progress) * 255).toString(16).padStart(2, "0")}`; ctx.lineWidth = 4; ctx.stroke();
+    });
+    if (showEffects && !state.skillAnimation && state.tableFlash) {
+      const progress = (performance.now() - state.tableFlash.time) / 250;
+      if (progress < 1) {
+        ctx.fillStyle = `${state.tableFlash.color}${Math.round((1 - progress) * 22).toString(16).padStart(2, "0")}`;
+        ctx.fillRect(96, 52, 608, 844);
+      } else {
+        state.tableFlash = null;
+      }
+    }
+    state.trail.forEach((point, index) => {
+      const alpha = (index + 1) / state.trail.length * .55;
+      ctx.beginPath(); ctx.arc(point.x, point.y, 5 + alpha * 7, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(85,243,255,${alpha})`; ctx.fill();
+    });
+    ctx.beginPath(); ctx.arc(state.ball.x, state.ball.y, state.ball.r, 0, Math.PI * 2);
+    ctx.fillStyle = "#fff"; ctx.shadowColor = state.skillAnimation ? COLORS[state.skillAnimation.skill] : "#55f3ff"; ctx.shadowBlur = 22; ctx.fill(); ctx.shadowBlur = 0;
+  }
+  ctx.restore();
+}
+
+function bumper(ctx, x, y, radius, color, label) {
+  ctx.beginPath(); ctx.arc(x, y, radius + 8, 0, Math.PI * 2); ctx.strokeStyle = `${color}66`; ctx.lineWidth = 2; ctx.stroke();
+  const gradient = ctx.createRadialGradient(x - 9, y - 10, 2, x, y, radius);
+  gradient.addColorStop(0, "#fff"); gradient.addColorStop(.18, color); gradient.addColorStop(1, "#14202d");
+  ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fillStyle = gradient; ctx.fill();
+  ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.shadowColor = color; ctx.shadowBlur = 13; ctx.stroke(); ctx.shadowBlur = 0;
+  ctx.fillStyle = "#fff"; ctx.font = "bold 13px sans-serif"; ctx.textAlign = "center"; ctx.fillText(label, x, y + 5); ctx.textAlign = "left";
+}
+
+function target(ctx, x, y, label, color) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(-.22);
+  ctx.fillStyle = "#152333"; ctx.fillRect(-39, -15, 78, 30);
+  ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.shadowColor = color; ctx.shadowBlur = 12; ctx.strokeRect(-39, -15, 78, 30); ctx.shadowBlur = 0;
+  ctx.fillStyle = color; ctx.font = "bold 14px sans-serif"; ctx.textAlign = "center"; ctx.fillText(label, 0, 5);
+  ctx.restore(); ctx.textAlign = "left";
+}
+
+function drawFlipper(ctx, x, y, angle, raised, color) {
+  const baseAngle = angle === 0 ? -.05 : Math.PI + .05;
+  const endAngle = raised ? (angle === 0 ? -.75 : Math.PI + .75) : baseAngle;
+  const endX = x + Math.cos(endAngle) * 115, endY = y + Math.sin(endAngle) * 115;
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(endX, endY);
+  ctx.lineCap = "round"; ctx.lineWidth = 21; ctx.strokeStyle = "#182634"; ctx.stroke();
+  ctx.lineWidth = 10; ctx.strokeStyle = color; ctx.shadowColor = color; ctx.shadowBlur = 12; ctx.stroke(); ctx.shadowBlur = 0;
+  ctx.beginPath(); ctx.arc(x, y, 13, 0, Math.PI * 2); ctx.fillStyle = "#e9fcff"; ctx.fill();
+}
+
+function startGame() {
+  if (!strokes.every(path => path.length >= 2 && strokeLength(path) >= 30)) return;
+  activeTotalKey = strokeHash();
+  if (savedTotals[activeTotalKey] === undefined) savedTotals[activeTotalKey] = 0;
+  game = {
+    score: 0, ball: { x: 690, y: 800, vx: 0, vy: 0, r: 12, launched: false }, effects: [], trail: [], tableFlash: null,
+    cooldowns: [0, 0, 0], skillAnimation: null, hitLocks: new Set(), running: true
+  };
+  screen = "play";
+  renderPlay();
+}
+
+function renderPlay() {
+  cancelAnimationFrame(animationFrame);
+  app.innerHTML = `
+    <main class="shell game-shell">
+      <header class="topbar"><a class="brand" href="#" aria-label="魔球ピンボール"><span class="brand-icon">✳</span><span><b>魔球ピンボール</b><small>NEON SKILL PINBALL</small></span></a><div class="play-score"><span>YOUR SCORE</span><b id="score">${game.score.toLocaleString()}</b></div><div class="top-status"><span class="live-dot"></span> LIVE</div></header>
+      <div class="play-layout">
+        <section class="table-panel"><div class="table-heading"><div><div class="eyebrow"><span>03</span> LET'S PLAY</div><h1>魔球を放て。</h1></div><div class="multiplier"><span>TABLE</span><b>07</b></div></div>
+          <div class="game-canvas-wrap"><canvas id="game-board" width="${WIDTH}" height="${HEIGHT}" aria-label="ピンボールゲーム盤"></canvas><div class="canvas-score"><span>SCORE</span><b id="canvas-score">${game.score.toLocaleString()}</b></div><div class="launch-overlay" id="launch-overlay"><b>READY</b><span>LAUNCH BALL</span><button data-action="launch" aria-label="ボールを発射">↑</button><small>SPACE / 発射ボタン</small></div><div class="skill-flash" id="skill-flash">MAGIC ✦</div></div>
+          <div class="controls"><div class="flipper-controls"><button class="flip-control" data-flipper="left"><span>◀</span> LEFT <kbd>←</kbd></button><button class="flip-control" data-flipper="right">RIGHT <kbd>→</kbd><span>▶</span></button></div><div class="mobile-hint">フリッパーをタップしてボールを弾こう</div></div>
+          <div class="skill-dock">${LABELS.map((label, i) => `<button class="skill-button" data-use-skill="${i}" style="--skill:${COLORS[i]}" disabled><span class="skill-label">${label}</span><span class="skill-name">SKILL ${label}</span><span class="skill-cooldown" id="cooldown-${i}">READY</span><i class="cooldown-bar" id="cooldown-bar-${i}"></i></button>`).join("")}</div>
+        </section>
+        <aside class="side-panel"><div class="panel-top"><span class="eyebrow"><span>✦</span> TABLE STATUS</span><span class="live-pill">● ACTIVE</span></div><div class="side-score"><small>RUN SCORE</small><b id="side-score">${game.score.toLocaleString()}</b><span>PTS</span></div><div class="side-divider"></div><h3>魔球スキル</h3><div class="side-skills">${LABELS.map((label, i) => `<div class="side-skill"><span style="color:${COLORS[i]}">${label}</span><div><b>スキル ${label}</b><small>CT ${[5, 10, 15][i]} SEC</small></div><div class="mini-path" id="mini-path-${i}"></div></div>`).join("")}</div><div class="score-note"><span>✧</span><p>バンパーやターゲットに当たるとスコア獲得。スキル中もヒット判定は有効！</p></div><button class="quit-button" data-action="end-game">ゲームを終了する <span>↗</span></button></aside>
+      </div>
+      <footer class="footer"><span>魔球ピンボール <i>©</i> ARCADE</span><span>FLIPPERS: ← → / SPACE TO LAUNCH</span></footer>
+    </main>`;
+  const canvas = document.getElementById("game-board");
+  const ctx = canvas.getContext("2d");
+  LABELS.forEach((_, i) => {
+    const mini = document.getElementById(`mini-path-${i}`);
+    const points = strokes[i];
+    const xs = points.map(p => p.x), ys = points.map(p => p.y);
+    const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+    mini.innerHTML = `<svg viewBox="0 0 64 32" preserveAspectRatio="none"><polyline points="${points.map(p => `${7 + (maxX === minX ? .5 : (p.x - minX) / (maxX - minX)) * 50},${4 + (maxY === minY ? .5 : (p.y - minY) / (maxY - minY)) * 24}`).join(" ")}" fill="none" stroke="${COLORS[i]}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  });
+  canvas.addEventListener("click", () => {
+    if (!game.ball.launched) launchBall();
+  });
+  app.querySelector('[data-action="launch"]').addEventListener("click", launchBall);
+  app.querySelectorAll("[data-use-skill]").forEach(button => button.addEventListener("click", () => useSkill(Number(button.dataset.useSkill))));
+  app.querySelectorAll("[data-flipper]").forEach(button => {
+    const side = button.dataset.flipper;
+    button.addEventListener("pointerdown", () => { flippers[side] = true; button.classList.add("pressed"); });
+    ["pointerup", "pointerleave", "pointercancel"].forEach(type => button.addEventListener(type, () => { flippers[side] = false; button.classList.remove("pressed"); }));
+  });
+  app.querySelector('[data-action="end-game"]').addEventListener("click", finishGame);
+  window.addEventListener("keydown", handleKeyDown);
+  window.addEventListener("keyup", handleKeyUp);
+  previousTime = performance.now();
+  animationFrame = requestAnimationFrame(gameLoop);
+}
+
+function launchBall() {
+  if (!game || game.ball.launched) return;
+  game.ball.launched = true;
+  game.ball.vx = -260;
+  game.ball.vy = -900;
+  document.getElementById("launch-overlay")?.classList.add("hidden");
+  startAmbient();
+  sound(620, .08, "triangle", .025);
+}
+
+function handleKeyDown(event) {
+  if (screen !== "play") return;
+  if (["ArrowLeft", "ArrowRight", " "].includes(event.key)) event.preventDefault();
+  if (event.key === "ArrowLeft" || event.key.toLowerCase() === "a") flippers.left = true;
+  if (event.key === "ArrowRight" || event.key.toLowerCase() === "d") flippers.right = true;
+  if (event.key === " " && !game.ball.launched) launchBall();
+  if (["1", "2", "3"].includes(event.key)) useSkill(Number(event.key) - 1);
+}
+
+function handleKeyUp(event) {
+  if (event.key === "ArrowLeft" || event.key.toLowerCase() === "a") flippers.left = false;
+  if (event.key === "ArrowRight" || event.key.toLowerCase() === "d") flippers.right = false;
+}
+
+function useSkill(index) {
+  if (!game || !game.ball.launched || game.skillAnimation || game.cooldowns[index] > 0) return;
+  const path = strokes[index];
+  if (path.length < 2) return;
+  game.cooldowns[index] = [5, 10, 15][index];
+  const origin = path[0];
+  const scale = Math.min(1.25, 390 / Math.max(1, strokeLength(path)));
+  const points = path.map(p => ({ x: game.ball.x + (p.x - origin.x) * scale, y: game.ball.y + (p.y - origin.y) * scale }));
+  game.skillAnimation = { skill: index, points, index: 0, progress: 0, speed: 740 };
+  game.hitLocks.clear();
+  flashSkill();
+  sound(410 + index * 160, .22, "sine", .04);
+}
+
+function flashSkill() {
+  const flash = document.getElementById("skill-flash");
+  if (!flash) return;
+  flash.classList.remove("show");
+  void flash.offsetWidth;
+  flash.classList.add("show");
+  setTimeout(() => flash.classList.remove("show"), 650);
+}
+
+function gameLoop(now) {
+  if (screen !== "play" || !game) return;
+  const dt = Math.min(.035, (now - previousTime) / 1000);
+  previousTime = now;
+  updateGame(dt);
+  const canvas = document.getElementById("game-board");
+  if (canvas) drawBoard(canvas.getContext("2d"), game);
+  animationFrame = requestAnimationFrame(gameLoop);
+}
+
+function updateGame(dt) {
+  game.cooldowns = game.cooldowns.map(time => Math.max(0, time - dt));
+  updateCooldownUI();
+  if (!game.ball.launched) return;
+  if (game.skillAnimation) {
+    updateSkill(dt);
+    return;
+  }
+  const ball = game.ball;
+  ball.vy += 600 * dt;
+  ball.x += ball.vx * dt;
+  ball.y += ball.vy * dt;
+  ball.vx *= Math.pow(.997, dt * 60);
+  ball.vy *= Math.pow(.999, dt * 60);
+  game.trail.push({ x: ball.x, y: ball.y });
+  if (game.trail.length > 7) game.trail.shift();
+  if (ball.x < 105) { ball.x = 105; ball.vx = Math.abs(ball.vx) * .78; sound(180, .04, "square", .012); }
+  if (ball.x > 640 && ball.y < 820) { ball.x = 640; ball.vx = -Math.abs(ball.vx) * .78; sound(180, .04, "square", .012); }
+  if (ball.y < 60) { ball.y = 60; ball.vy = Math.abs(ball.vy) * .75; }
+  if (ball.x > 652 && ball.y > 60 && ball.y < 820) { ball.x = 652; ball.vx = Math.abs(ball.vx) * .7; }
+  if (ball.y > 920) {
+    finishGame();
+    return;
+  }
+  collideBumpers();
+  collideTargets();
+  collideFlipper("left", 295, 816, flippers.left);
+  collideFlipper("right", 505, 816, flippers.right);
+  if (ball.y > 695 && ball.y < 780) {
+    if (ball.x < 160) { ball.x = 160; ball.vx = Math.abs(ball.vx) * .8; }
+    if (ball.x > 640) { ball.x = 640; ball.vx = -Math.abs(ball.vx) * .8; }
+  }
+  updateScore();
+}
+
+const BUMPERS = [
+  { x: 275, y: 260, r: 48, score: 100, color: "#55f3ff" },
+  { x: 425, y: 218, r: 54, score: 200, color: "#ff52da" },
+  { x: 545, y: 310, r: 44, score: 100, color: "#b8ff65" },
+  { x: 375, y: 390, r: 42, score: 150, color: "#ffb84e" }
+];
+const TARGETS = [
+  { x: 190, y: 450, w: 78, h: 30, score: 500, color: "#ff52da" },
+  { x: 310, y: 490, w: 78, h: 30, score: 300, color: "#55f3ff" },
+  { x: 475, y: 470, w: 78, h: 30, score: 500, color: "#b8ff65" },
+  { x: 570, y: 540, w: 78, h: 30, score: 300, color: "#ffb84e" }
+];
+
+function collideBumpers() {
+  const ball = game.ball;
+  BUMPERS.forEach((bumper, i) => {
+    const dx = ball.x - bumper.x, dy = ball.y - bumper.y, distance = Math.hypot(dx, dy), min = ball.r + bumper.r;
+    if (!game.skillAnimation && distance > min + 12) game.hitLocks.delete(`bumper-${i}`);
+    if (distance >= min || distance === 0) return;
+    const nx = dx / distance, ny = dy / distance;
+    ball.x = bumper.x + nx * (min + 1); ball.y = bumper.y + ny * (min + 1);
+    const velocity = ball.vx * nx + ball.vy * ny;
+    ball.vx = (ball.vx - 2 * velocity * nx) * 1.18;
+    ball.vy = (ball.vy - 2 * velocity * ny) * 1.18;
+    award(bumper.score, bumper.x, bumper.y, bumper.color, `bumper-${i}`);
+    sound(340 + i * 120, .11, "triangle", .045);
+  });
+}
+
+function collideTargets() {
+  const ball = game.ball;
+  TARGETS.forEach((target, i) => {
+    const outside = Math.abs(ball.x - target.x) > target.w / 2 + ball.r + 10 || Math.abs(ball.y - target.y) > target.h / 2 + ball.r + 10;
+    if (!game.skillAnimation && outside) game.hitLocks.delete(`target-${i}`);
+    if (Math.abs(ball.x - target.x) > target.w / 2 + ball.r || Math.abs(ball.y - target.y) > target.h / 2 + ball.r) return;
+    if (game.skillAnimation) {
+      award(target.score, ball.x, ball.y, target.color, `target-${i}`);
+    } else {
+      ball.vy = -Math.max(330, Math.abs(ball.vy) + 230);
+      ball.vx += (ball.x - target.x) * 3;
+      award(target.score, target.x, target.y, target.color, `target-${i}`);
+      sound(760, .14, "sine", .05);
+    }
+  });
+}
+
+function collideFlipper(side, pivotX, pivotY, active) {
+  const ball = game.ball;
+  const angle = side === "left" ? (active ? -.75 : -.05) : (active ? Math.PI + .75 : Math.PI + .05);
+  const endX = pivotX + Math.cos(angle) * 115, endY = pivotY + Math.sin(angle) * 115;
+  const dx = endX - pivotX, dy = endY - pivotY;
+  const t = Math.max(0, Math.min(1, ((ball.x - pivotX) * dx + (ball.y - pivotY) * dy) / (dx * dx + dy * dy)));
+  const closestX = pivotX + t * dx, closestY = pivotY + t * dy;
+  const nx0 = ball.x - closestX, ny0 = ball.y - closestY;
+  const distance = Math.hypot(nx0, ny0);
+  if (distance > ball.r + 10 || distance === 0 || !active) return;
+  const nx = nx0 / distance, ny = ny0 / distance;
+  ball.x = closestX + nx * (ball.r + 11);
+  ball.y = closestY + ny * (ball.r + 11);
+  ball.vx = nx * 120 + (side === "left" ? 140 : -140);
+  ball.vy = -Math.max(520, Math.abs(ball.vy) + 550);
+  game.trail = [];
+  game.effects.push({ x: ball.x, y: ball.y, color: side === "left" ? "#55f3ff" : "#ff52da", time: performance.now() });
+  game.tableFlash = { color: side === "left" ? "#55f3ff" : "#ff52da", time: performance.now() };
+  sound(240, .1, "triangle", .06);
+}
+
+function award(points, x, y, color, lock) {
+  if (game.hitLocks.has(lock)) return;
+  game.hitLocks.add(lock);
+  game.score += points;
+  updateScore();
+  if (!game.skillAnimation) {
+    game.effects.push({ x, y, color, time: performance.now() });
+    game.tableFlash = { color, time: performance.now() };
+  }
+}
+
+function updateScore() {
+  ["score", "canvas-score", "side-score"].forEach(id => {
+    const element = document.getElementById(id);
+    if (element) element.textContent = game.score.toLocaleString();
+  });
+}
+
+function updateCooldownUI() {
+  game.cooldowns.forEach((time, i) => {
+    const button = document.querySelector(`[data-use-skill="${i}"]`);
+    const label = document.getElementById(`cooldown-${i}`);
+    const bar = document.getElementById(`cooldown-bar-${i}`);
+    if (button) button.disabled = !game.ball.launched || time > 0 || Boolean(game.skillAnimation);
+    if (label) label.textContent = time > 0 ? `${time.toFixed(1)}s` : "READY";
+    if (bar) bar.style.transform = `scaleX(${Math.max(0, 1 - time / [5, 10, 15][i])})`;
+  });
+}
+
+function updateSkill(dt) {
+  const animation = game.skillAnimation, points = animation.points, ball = game.ball;
+  let distanceRemaining = animation.speed * dt;
+  while (distanceRemaining > 0 && animation.index < points.length - 1) {
+    const from = points[animation.index], to = points[animation.index + 1];
+    const distance = Math.hypot(to.x - from.x, to.y - from.y);
+    const step = Math.min(distanceRemaining, distance - animation.progress);
+    animation.progress += step; distanceRemaining -= step;
+    const t = distance === 0 ? 1 : animation.progress / distance;
+    ball.x = from.x + (to.x - from.x) * t;
+    ball.y = from.y + (to.y - from.y) * t;
+    checkSkillHits();
+    if (animation.progress >= distance) { animation.index++; animation.progress = 0; }
+  }
+  game.trail.push({ x: ball.x, y: ball.y });
+  if (game.trail.length > 12) game.trail.shift();
+  if (animation.index >= points.length - 1) {
+    ball.x = points[points.length - 1].x; ball.y = points[points.length - 1].y;
+    adjustBallPosition();
+    game.skillAnimation = null;
+    game.hitLocks.clear();
+    game.trail = [];
+  }
+  updateScore();
+}
+
+function checkSkillHits() {
+  const ball = game.ball;
+  BUMPERS.forEach((bumper, i) => {
+    if (Math.hypot(ball.x - bumper.x, ball.y - bumper.y) < ball.r + bumper.r) {
+      award(bumper.score, ball.x, ball.y, bumper.color, `bumper-${i}`);
+    }
+  });
+  TARGETS.forEach((target, i) => {
+    if (Math.abs(ball.x - target.x) < target.w / 2 + ball.r && Math.abs(ball.y - target.y) < target.h / 2 + ball.r) {
+      award(target.score, ball.x, ball.y, target.color, `target-${i}`);
+    }
+  });
+}
+
+function adjustBallPosition() {
+  const ball = game.ball;
+  ball.x = Math.max(120, Math.min(635, ball.x));
+  ball.y = Math.max(70, Math.min(850, ball.y));
+  for (let pass = 0; pass < 5; pass++) {
+    BUMPERS.forEach(bumper => {
+      const dx = ball.x - bumper.x, dy = ball.y - bumper.y, distance = Math.hypot(dx, dy), minimum = ball.r + bumper.r + 2;
+      if (distance < minimum) {
+        const angle = distance ? Math.atan2(dy, dx) : -Math.PI / 2;
+        ball.x = bumper.x + Math.cos(angle) * minimum;
+        ball.y = bumper.y + Math.sin(angle) * minimum;
+      }
+    });
+  }
+  if (ball.x > 640 && ball.y < 820) ball.x = 638;
+  ball.vx = 0; ball.vy = 120;
+}
+
+function finishGame() {
+  if (!game || screen !== "play") return;
+  stopAmbient();
+  game.running = false;
+  game.skillAnimation = null;
+  game.ball.launched = false;
+  game.totalScore = (savedTotals[activeTotalKey] || 0) + game.score;
+  savedTotals[activeTotalKey] = game.totalScore;
+  saveTotals();
+  screen = "result";
+  renderResult();
+}
+
+function renderResult() {
+  cancelAnimationFrame(animationFrame);
+  window.removeEventListener("keydown", handleKeyDown);
+  window.removeEventListener("keyup", handleKeyUp);
+  app.innerHTML = `
+    <main class="shell result-shell"><header class="topbar"><a class="brand" href="#"><span class="brand-icon">✳</span><span><b>魔球ピンボール</b><small>NEON SKILL PINBALL</small></span></a><div class="top-status"><span class="live-dot"></span> GAME OVER</div></header>
+      <section class="result-card"><div class="result-decoration">✦</div><div class="eyebrow"><span>04</span> RUN COMPLETE</div><h1>ナイスプレイ。</h1><p class="result-subtitle">魔球の軌跡がピンボール台を駆け抜けた。</p>
+        <div class="result-scores"><div><span>今回のスコア</span><b>${game.score.toLocaleString()}<small>PTS</small></b></div><i></i><div><span>同じスキルでの合計</span><b class="total-score">${game.totalScore.toLocaleString()}<small>PTS</small></b></div></div>
+        <div class="replay-title">もう一度プレイ</div><div class="replay-actions"><button class="replay-button primary-replay" data-action="same"><span class="replay-icon">↻</span><span><b>スキルそのままリプレイ</b><small>この魔球セットで再挑戦</small></span><i>→</i></button><button class="replay-button" data-action="new"><span class="replay-icon">✎</span><span><b>最初からリプレイ</b><small>新しい魔球を描いて挑戦</small></span><i>→</i></button></div>
+        <div class="result-foot">SCORE SAVED LOCALLY <span>✦</span></div>
+      </section><footer class="footer"><span>魔球ピンボール <i>©</i> ARCADE</span><span>THANKS FOR PLAYING</span></footer>
+    </main>`;
+  app.querySelector('[data-action="same"]').addEventListener("click", () => {
+    savedTotals[activeTotalKey] = game.totalScore;
+    startGame();
+  });
+  app.querySelector('[data-action="new"]').addEventListener("click", () => {
+    strokes = [[], [], []];
+    activeStroke = 0;
+    renderSetup();
+  });
+}
+
+function sound(frequency, duration, type = "sine", volume = .03) {
+  try {
+    audioContext ||= new (window.AudioContext || window.webkitAudioContext)();
+    if (audioContext.state === "suspended") audioContext.resume();
+    const oscillator = audioContext.createOscillator(), gain = audioContext.createGain();
+    oscillator.type = type; oscillator.frequency.value = frequency;
+    gain.gain.setValueAtTime(volume, audioContext.currentTime);
+    gain.gain.exponentialRampToValueAtTime(.001, audioContext.currentTime + duration);
+    oscillator.connect(gain); gain.connect(audioContext.destination);
+    oscillator.start(); oscillator.stop(audioContext.currentTime + duration);
+  } catch (error) {
+    console.warn("Audio playback is unavailable.", error);
+  }
+}
+
+function startAmbient() {
+  try {
+    audioContext ||= new (window.AudioContext || window.webkitAudioContext)();
+    if (audioContext.state === "suspended") audioContext.resume();
+    if (musicNodes.length) return;
+    const master = audioContext.createGain();
+    const filter = audioContext.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = 520;
+    master.gain.value = .22;
+    filter.connect(master);
+    master.connect(audioContext.destination);
+    [110, 164.81, 220].forEach((frequency, index) => {
+      const oscillator = audioContext.createOscillator();
+      const volume = audioContext.createGain();
+      oscillator.type = "sine";
+      oscillator.frequency.value = frequency;
+      volume.gain.value = index === 0 ? .012 : .007;
+      oscillator.connect(volume);
+      volume.connect(filter);
+      oscillator.start();
+      musicNodes.push(oscillator, volume);
+    });
+    musicNodes.push(filter, master);
+  } catch (error) {
+    console.warn("Ambient music is unavailable.", error);
+  }
+}
+
+function stopAmbient() {
+  musicNodes.forEach(node => {
+    if (typeof node.stop === "function") {
+      try { node.stop(); } catch (error) { console.warn("Could not stop ambient music cleanly.", error); }
+    }
+    if (typeof node.disconnect === "function") node.disconnect();
+  });
+  musicNodes = [];
+}
+
+function toast(message) {
+  const existing = document.querySelector(".toast");
+  existing?.remove();
+  const element = document.createElement("div");
+  element.className = "toast"; element.setAttribute("role", "status"); element.textContent = message;
+  document.body.append(element);
+  setTimeout(() => element.remove(), 3000);
+}
+
+renderSetup();

@@ -1,7 +1,17 @@
 const app = document.getElementById("app");
 const WIDTH = 800;
 const HEIGHT = 1000;
-const LIMITS = [130, 220, 330];
+const DRAW_WIDTH = 400;
+const DRAW_HEIGHT = 500;
+const LIMITS = [260, 440, 660];
+const MAX_BALL_SPEED = 760;
+const BALL_RADIUS = 12;
+const FLIPPER_Y = 816;
+const FLIPPER_LENGTH = 112;
+const LEFT_FLIPPER_PIVOT = 270;
+const RIGHT_FLIPPER_PIVOT = 530;
+const DRAIN_LEFT = 386;
+const DRAIN_RIGHT = 414;
 const LABELS = ["A", "B", "C"];
 const COLORS = ["#55f3ff", "#ff52da", "#b8ff65"];
 const STORAGE = "ma-kyu-pinball-v1";
@@ -78,7 +88,7 @@ function renderSetup() {
         <div class="draw-layout">
           <div class="draw-card">
             <div class="draw-toolbar"><div class="skill-tabs">${LABELS.map((label, i) => `<button class="skill-tab${i === activeStroke ? " active" : ""}" data-skill-tab="${i}" style="--skill:${COLORS[i]}"><b>${label}</b><span>${["SHORT", "MEDIUM", "LONG"][i]}</span></button>`).join("")}</div><button class="clear-btn" data-action="clear-stroke">消去 ↺</button></div>
-            <div class="draw-canvas-wrap"><canvas id="draw-canvas" width="600" height="300" aria-label="スキルの線を描く領域"></canvas><span class="draw-hint">ここに一筆書き</span><span class="draw-start">START ●</span></div>
+            <div class="draw-canvas-wrap"><canvas id="draw-canvas" width="${DRAW_WIDTH}" height="${DRAW_HEIGHT}" aria-label="スキルの線を描く領域"></canvas><span class="draw-hint">ここに一筆書き</span><span class="draw-start">START ●</span></div>
             <div class="draw-meter"><span>線の長さ</span><div class="meter-track"><i id="meter-fill"></i></div><b id="meter-value">0 / ${LIMITS[activeStroke]}</b></div>
           </div>
           <aside class="skill-guide">
@@ -155,6 +165,21 @@ function paintStroke() {
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
   ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(48, 18);
+  ctx.lineTo(352, 18);
+  ctx.quadraticCurveTo(382, 18, 384, 48);
+  ctx.lineTo(394, 470);
+  ctx.quadraticCurveTo(395, 490, 375, 490);
+  ctx.lineTo(25, 490);
+  ctx.quadraticCurveTo(5, 490, 6, 470);
+  ctx.lineTo(16, 48);
+  ctx.quadraticCurveTo(18, 18, 48, 18);
+  ctx.closePath();
+  ctx.clip();
+  ctx.fillStyle = "#101b28";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.strokeStyle = "#26313c";
   ctx.lineWidth = 1;
   for (let x = 25; x < canvas.width; x += 25) {
@@ -174,6 +199,28 @@ function paintStroke() {
   } else if (points.length === 1) {
     ctx.fillStyle = COLORS[activeStroke]; ctx.beginPath(); ctx.arc(points[0].x, points[0].y, 5, 0, Math.PI * 2); ctx.fill();
   }
+  ctx.restore();
+  const frame = ctx;
+  frame.beginPath();
+  frame.moveTo(48, 18);
+  frame.lineTo(352, 18);
+  frame.quadraticCurveTo(382, 18, 384, 48);
+  frame.lineTo(394, 470);
+  frame.quadraticCurveTo(395, 490, 375, 490);
+  frame.lineTo(25, 490);
+  frame.quadraticCurveTo(5, 490, 6, 470);
+  frame.lineTo(16, 48);
+  frame.quadraticCurveTo(18, 18, 48, 18);
+  frame.closePath();
+  frame.strokeStyle = COLORS[activeStroke];
+  frame.lineWidth = 3;
+  frame.shadowColor = COLORS[activeStroke];
+  frame.shadowBlur = 12;
+  frame.stroke();
+  frame.shadowBlur = 0;
+  frame.fillStyle = "#718a96";
+  frame.font = "9px monospace";
+  frame.fillText("ROUND TOP LANE", 146, 12);
   document.querySelectorAll(".skill-tab").forEach((tab, i) => tab.classList.toggle("active", i === activeStroke));
   const length = Math.round(strokeLength(points));
   const fill = document.getElementById("meter-fill");
@@ -201,17 +248,50 @@ function drawBoard(ctx, state, showEffects = true) {
   bg.addColorStop(0, "#0b111c"); bg.addColorStop(.55, "#111a27"); bg.addColorStop(1, "#080d16");
   ctx.fillStyle = bg; ctx.fillRect(0, 0, WIDTH, HEIGHT);
   ctx.save();
-  ctx.beginPath(); ctx.moveTo(92, 48); ctx.lineTo(708, 48); ctx.lineTo(750, 900); ctx.lineTo(50, 900); ctx.closePath();
+  ctx.beginPath();
+  ctx.moveTo(108, 48);
+  ctx.lineTo(684, 48);
+  ctx.quadraticCurveTo(708, 48, 710, 72);
+  ctx.lineTo(750, 880);
+  ctx.quadraticCurveTo(752, 902, 730, 902);
+  ctx.lineTo(50, 902);
+  ctx.quadraticCurveTo(48, 902, 50, 880);
+  ctx.lineTo(90, 72);
+  ctx.quadraticCurveTo(92, 48, 108, 48);
+  ctx.closePath();
   ctx.fillStyle = "#101b28"; ctx.fill();
   ctx.strokeStyle = "#55f3ff"; ctx.lineWidth = 5; ctx.shadowColor = "#27dfff"; ctx.shadowBlur = 22; ctx.stroke(); ctx.shadowBlur = 0;
   ctx.strokeStyle = "rgba(85,243,255,.14)"; ctx.lineWidth = 1;
   for (let i = 1; i < 10; i++) {
     const y = 70 + i * 82, inset = (y - 48) * .05;
-    ctx.beginPath(); ctx.moveTo(92 + inset, y); ctx.lineTo(708 - inset, y); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(92 + inset, y); ctx.lineTo(650, y); ctx.stroke();
   }
-  ctx.fillStyle = "#09101a"; ctx.fillRect(652, 60, 75, 760);
-  ctx.strokeStyle = "#375366"; ctx.lineWidth = 2; ctx.strokeRect(652, 60, 75, 760);
-  ctx.fillStyle = "rgba(255,255,255,.45)"; ctx.font = "14px sans-serif"; ctx.fillText("LAUNCH", 661, 93);
+  ctx.fillStyle = "#09101a";
+  ctx.beginPath();
+  ctx.moveTo(652, 116);
+  ctx.quadraticCurveTo(652, 68, 690, 62);
+  ctx.quadraticCurveTo(728, 68, 728, 116);
+  ctx.lineTo(728, 838);
+  ctx.lineTo(652, 838);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = "#375366"; ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(652, 116);
+  ctx.quadraticCurveTo(652, 68, 690, 62);
+  ctx.quadraticCurveTo(728, 68, 728, 116);
+  ctx.lineTo(728, 838);
+  ctx.moveTo(652, 838); ctx.lineTo(652, 116);
+  ctx.stroke();
+  ctx.fillStyle = "rgba(255,255,255,.45)"; ctx.font = "14px sans-serif"; ctx.fillText("LAUNCH", 661, 125);
+  ctx.strokeStyle = "#718a96"; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(669, 838); ctx.lineTo(711, 838); ctx.stroke();
+  ctx.strokeStyle = "#52677b"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(690, 842);
+  for (let i = 0; i < 6; i++) ctx.lineTo(i % 2 ? 683 : 697, 848 + i * 5);
+  ctx.lineTo(690, 880); ctx.stroke();
+  ctx.fillStyle = "#263b49"; ctx.fillRect(661, 881, 58, 12);
+  ctx.strokeStyle = "#55f3ff"; ctx.lineWidth = 2; ctx.strokeRect(661, 881, 58, 12);
   bumper(ctx, 275, 260, 42, "#55f3ff", "10");
   bumper(ctx, 425, 218, 48, "#ff52da", "20");
   bumper(ctx, 545, 310, 38, "#b8ff65", "10");
@@ -224,12 +304,15 @@ function drawBoard(ctx, state, showEffects = true) {
     ctx.beginPath(); ctx.arc(215 + i * 180, 130, 11, 0, Math.PI * 2); ctx.fillStyle = i === 1 ? "#ff52da" : "#55f3ff"; ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 13; ctx.fill(); ctx.shadowBlur = 0;
   }
   ctx.strokeStyle = "#395064"; ctx.lineWidth = 5;
-  ctx.beginPath(); ctx.moveTo(85, 695); ctx.lineTo(160, 735); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(715, 695); ctx.lineTo(640, 735); ctx.stroke();
-  drawFlipper(ctx, 295, 816, 0, state && flippers.left, "#55f3ff");
-  drawFlipper(ctx, 505, 816, Math.PI, state && flippers.right, "#ff52da");
-  ctx.beginPath(); ctx.arc(400, 900, 92, Math.PI, 0); ctx.strokeStyle = "#ff3c73"; ctx.lineWidth = 3; ctx.shadowColor = "#ff3c73"; ctx.shadowBlur = 15; ctx.stroke(); ctx.shadowBlur = 0;
-  ctx.fillStyle = "#ff688c"; ctx.font = "bold 15px sans-serif"; ctx.textAlign = "center"; ctx.fillText("DRAIN", 400, 886); ctx.textAlign = "left";
+  ctx.beginPath(); ctx.moveTo(82, 692); ctx.quadraticCurveTo(117, 731, 178, 758); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(718, 692); ctx.quadraticCurveTo(683, 731, 622, 758); ctx.stroke();
+  drawFlipper(ctx, "left", state && flippers.left, "#55f3ff");
+  drawFlipper(ctx, "right", state && flippers.right, "#ff52da");
+  ctx.strokeStyle = "#52677b"; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(70, 902); ctx.lineTo(386, 902); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(414, 902); ctx.lineTo(730, 902); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(386, 902); ctx.lineTo(386, 885); ctx.lineTo(414, 885); ctx.lineTo(414, 902); ctx.strokeStyle = "#ff3c73"; ctx.lineWidth = 3; ctx.shadowColor = "#ff3c73"; ctx.shadowBlur = 15; ctx.stroke(); ctx.shadowBlur = 0;
+  ctx.fillStyle = "#ff688c"; ctx.font = "bold 15px sans-serif"; ctx.textAlign = "center"; ctx.fillText("DRAIN", 400, 881); ctx.textAlign = "left";
   if (state) {
     state.effects = state.effects.filter(effect => performance.now() - effect.time < 420);
     if (showEffects && !state.skillAnimation) state.effects.forEach(effect => {
@@ -274,14 +357,25 @@ function target(ctx, x, y, label, color) {
   ctx.restore(); ctx.textAlign = "left";
 }
 
-function drawFlipper(ctx, x, y, angle, raised, color) {
-  const baseAngle = angle === 0 ? -.05 : Math.PI + .05;
-  const endAngle = raised ? (angle === 0 ? -.75 : Math.PI + .75) : baseAngle;
-  const endX = x + Math.cos(endAngle) * 115, endY = y + Math.sin(endAngle) * 115;
-  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(endX, endY);
+function drawFlipper(ctx, side, active, color) {
+  const { pivotX, pivotY, endX, endY } = flipperSegment(side, active);
+  ctx.beginPath(); ctx.moveTo(pivotX, pivotY); ctx.lineTo(endX, endY);
   ctx.lineCap = "round"; ctx.lineWidth = 21; ctx.strokeStyle = "#182634"; ctx.stroke();
   ctx.lineWidth = 10; ctx.strokeStyle = color; ctx.shadowColor = color; ctx.shadowBlur = 12; ctx.stroke(); ctx.shadowBlur = 0;
-  ctx.beginPath(); ctx.arc(x, y, 13, 0, Math.PI * 2); ctx.fillStyle = "#e9fcff"; ctx.fill();
+  ctx.beginPath(); ctx.arc(pivotX, pivotY, 13, 0, Math.PI * 2); ctx.fillStyle = "#e9fcff"; ctx.fill();
+}
+
+function flipperSegment(side, active) {
+  const pivotX = side === "left" ? LEFT_FLIPPER_PIVOT : RIGHT_FLIPPER_PIVOT;
+  const restAngle = side === "left" ? -.16 : Math.PI + .16;
+  const activeAngle = side === "left" ? -.63 : Math.PI + .63;
+  const angle = active ? activeAngle : restAngle;
+  return {
+    pivotX,
+    pivotY: FLIPPER_Y,
+    endX: pivotX + Math.cos(angle) * FLIPPER_LENGTH,
+    endY: FLIPPER_Y + Math.sin(angle) * FLIPPER_LENGTH
+  };
 }
 
 function startGame() {
@@ -289,7 +383,7 @@ function startGame() {
   activeTotalKey = strokeHash();
   if (savedTotals[activeTotalKey] === undefined) savedTotals[activeTotalKey] = 0;
   game = {
-    score: 0, ball: { x: 690, y: 800, vx: 0, vy: 0, r: 12, launched: false }, effects: [], trail: [], tableFlash: null,
+    score: 0, ball: { x: 690, y: 820, vx: 0, vy: 0, r: BALL_RADIUS, launched: false, inLauncher: false }, effects: [], trail: [], tableFlash: null,
     cooldowns: [0, 0, 0], skillAnimation: null, hitLocks: new Set(), running: true
   };
   screen = "play";
@@ -340,8 +434,9 @@ function renderPlay() {
 function launchBall() {
   if (!game || game.ball.launched) return;
   game.ball.launched = true;
-  game.ball.vx = -260;
-  game.ball.vy = -900;
+  game.ball.inLauncher = true;
+  game.ball.vx = -14;
+  game.ball.vy = -960;
   document.getElementById("launch-overlay")?.classList.add("hidden");
   startAmbient();
   sound(620, .08, "triangle", .025);
@@ -367,8 +462,11 @@ function useSkill(index) {
   if (path.length < 2) return;
   game.cooldowns[index] = [5, 10, 15][index];
   const origin = path[0];
-  const scale = Math.min(1.25, 390 / Math.max(1, strokeLength(path)));
-  const points = path.map(p => ({ x: game.ball.x + (p.x - origin.x) * scale, y: game.ball.y + (p.y - origin.y) * scale }));
+  const scale = Math.min(1.75, 720 / Math.max(1, strokeLength(path)));
+  const points = path.map(p => ({
+    x: Math.max(82, Math.min(648, game.ball.x + (p.x - origin.x) * scale)),
+    y: Math.max(70, Math.min(875, game.ball.y + (p.y - origin.y) * scale))
+  }));
   game.skillAnimation = { skill: index, points, index: 0, progress: 0, speed: 740 };
   game.hitLocks.clear();
   flashSkill();
@@ -403,28 +501,65 @@ function updateGame(dt) {
     return;
   }
   const ball = game.ball;
-  ball.vy += 600 * dt;
+  ball.vy += (ball.inLauncher ? 380 : 600) * dt;
   ball.x += ball.vx * dt;
   ball.y += ball.vy * dt;
   ball.vx *= Math.pow(.997, dt * 60);
   ball.vy *= Math.pow(.999, dt * 60);
+  limitBallSpeed(ball);
   game.trail.push({ x: ball.x, y: ball.y });
   if (game.trail.length > 7) game.trail.shift();
-  if (ball.x < 105) { ball.x = 105; ball.vx = Math.abs(ball.vx) * .78; sound(180, .04, "square", .012); }
-  if (ball.x > 640 && ball.y < 820) { ball.x = 640; ball.vx = -Math.abs(ball.vx) * .78; sound(180, .04, "square", .012); }
-  if (ball.y < 60) { ball.y = 60; ball.vy = Math.abs(ball.vy) * .75; }
-  if (ball.x > 652 && ball.y > 60 && ball.y < 820) { ball.x = 652; ball.vx = Math.abs(ball.vx) * .7; }
-  if (ball.y > 920) {
-    finishGame();
-    return;
+  if (ball.inLauncher) {
+    ball.x = 690;
+    if (ball.y <= 145 && ball.vy < 0) {
+      ball.inLauncher = false;
+      ball.x = 646;
+      ball.y = 145;
+      ball.vx = -180;
+      ball.vy = -Math.abs(ball.vy) * .8;
+      game.trail = [];
+    }
+  } else {
+    const sideFactor = Math.max(0, Math.min(1, (ball.y - 48) / 852));
+    const leftWall = 92 - 42 * sideFactor;
+    const rightWall = 708 + 42 * sideFactor;
+    if (ball.x < leftWall + ball.r) {
+      ball.x = leftWall + ball.r;
+      ball.vx = Math.abs(ball.vx) * .72;
+      sound(180, .04, "square", .012);
+    }
+    if (ball.x > rightWall - ball.r) {
+      ball.x = rightWall - ball.r;
+      ball.vx = -Math.abs(ball.vx) * .72;
+    }
+    if (ball.y < 62) {
+      ball.y = 62;
+      ball.vy = Math.abs(ball.vy) * .72;
+    }
+    if (ball.x > 640 && ball.y > 150 && ball.y < 838) {
+      ball.x = 640;
+      ball.vx = -Math.abs(ball.vx) * .72;
+    }
   }
   collideBumpers();
   collideTargets();
-  collideFlipper("left", 295, 816, flippers.left);
-  collideFlipper("right", 505, 816, flippers.right);
-  if (ball.y > 695 && ball.y < 780) {
-    if (ball.x < 160) { ball.x = 160; ball.vx = Math.abs(ball.vx) * .8; }
-    if (ball.x > 640) { ball.x = 640; ball.vx = -Math.abs(ball.vx) * .8; }
+  collideFlipper("left", flippers.left);
+  collideFlipper("right", flippers.right);
+  if (ball.y >= 878 && !ball.inLauncher) {
+    const leftTip = flipperSegment("left", flippers.left).endX;
+    const rightTip = flipperSegment("right", flippers.right).endX;
+    const canDrain = ball.x > Math.max(DRAIN_LEFT, leftTip) + ball.r
+      && ball.x < Math.min(DRAIN_RIGHT, rightTip) - ball.r;
+    if (canDrain && ball.y >= 915) {
+      finishGame();
+      return;
+    }
+    if (!canDrain) {
+      ball.y = 878;
+      ball.vy = -Math.max(180, Math.abs(ball.vy) * .62);
+      ball.vx += ball.x < WIDTH / 2 ? 80 : -80;
+      limitBallSpeed(ball);
+    }
   }
   updateScore();
 }
@@ -451,8 +586,9 @@ function collideBumpers() {
     const nx = dx / distance, ny = dy / distance;
     ball.x = bumper.x + nx * (min + 1); ball.y = bumper.y + ny * (min + 1);
     const velocity = ball.vx * nx + ball.vy * ny;
-    ball.vx = (ball.vx - 2 * velocity * nx) * 1.18;
-    ball.vy = (ball.vy - 2 * velocity * ny) * 1.18;
+    ball.vx = (ball.vx - 2 * velocity * nx) * 1.12;
+    ball.vy = (ball.vy - 2 * velocity * ny) * 1.12;
+    limitBallSpeed(ball);
     award(bumper.score, bumper.x, bumper.y, bumper.color, `bumper-${i}`);
     sound(340 + i * 120, .11, "triangle", .045);
   });
@@ -469,31 +605,53 @@ function collideTargets() {
     } else {
       ball.vy = -Math.max(330, Math.abs(ball.vy) + 230);
       ball.vx += (ball.x - target.x) * 3;
+      limitBallSpeed(ball);
       award(target.score, target.x, target.y, target.color, `target-${i}`);
       sound(760, .14, "sine", .05);
     }
   });
 }
 
-function collideFlipper(side, pivotX, pivotY, active) {
+function collideFlipper(side, active) {
   const ball = game.ball;
-  const angle = side === "left" ? (active ? -.75 : -.05) : (active ? Math.PI + .75 : Math.PI + .05);
-  const endX = pivotX + Math.cos(angle) * 115, endY = pivotY + Math.sin(angle) * 115;
+  const { pivotX, pivotY, endX, endY } = flipperSegment(side, active);
   const dx = endX - pivotX, dy = endY - pivotY;
   const t = Math.max(0, Math.min(1, ((ball.x - pivotX) * dx + (ball.y - pivotY) * dy) / (dx * dx + dy * dy)));
   const closestX = pivotX + t * dx, closestY = pivotY + t * dy;
   const nx0 = ball.x - closestX, ny0 = ball.y - closestY;
   const distance = Math.hypot(nx0, ny0);
-  if (distance > ball.r + 10 || distance === 0 || !active) return;
+  const lock = `flipper-${side}`;
+  if (distance > ball.r + 20) game.hitLocks.delete(lock);
+  if (distance > ball.r + 10 || distance === 0 || game.hitLocks.has(lock)) return;
   const nx = nx0 / distance, ny = ny0 / distance;
   ball.x = closestX + nx * (ball.r + 11);
   ball.y = closestY + ny * (ball.r + 11);
-  ball.vx = nx * 120 + (side === "left" ? 140 : -140);
-  ball.vy = -Math.max(520, Math.abs(ball.vy) + 550);
-  game.trail = [];
-  game.effects.push({ x: ball.x, y: ball.y, color: side === "left" ? "#55f3ff" : "#ff52da", time: performance.now() });
-  game.tableFlash = { color: side === "left" ? "#55f3ff" : "#ff52da", time: performance.now() };
-  sound(240, .1, "triangle", .06);
+  game.hitLocks.add(lock);
+  const towardSurface = ball.vx * nx + ball.vy * ny;
+  if (active) {
+    ball.vx = ball.vx * .35 + (side === "left" ? 115 : -115);
+    ball.vy = -Math.max(500, Math.abs(ball.vy) * .65 + 430);
+    game.trail = [];
+    game.effects.push({ x: ball.x, y: ball.y, color: side === "left" ? "#55f3ff" : "#ff52da", time: performance.now() });
+    game.tableFlash = { color: side === "left" ? "#55f3ff" : "#ff52da", time: performance.now() };
+    sound(240, .1, "triangle", .06);
+  } else if (towardSurface < 0) {
+    ball.vx -= 1.65 * towardSurface * nx;
+    ball.vy -= 1.65 * towardSurface * ny;
+    ball.vx *= .86;
+    ball.vy *= .86;
+    sound(190, .05, "square", .014);
+  }
+  limitBallSpeed(ball);
+}
+
+function limitBallSpeed(ball) {
+  const speed = Math.hypot(ball.vx, ball.vy);
+  if (speed > MAX_BALL_SPEED) {
+    const scale = MAX_BALL_SPEED / speed;
+    ball.vx *= scale;
+    ball.vy *= scale;
+  }
 }
 
 function award(points, x, y, color, lock) {
@@ -579,6 +737,23 @@ function adjustBallPosition() {
       }
     });
   }
+  TARGETS.forEach(target => {
+    if (Math.abs(ball.x - target.x) < target.w / 2 + ball.r && Math.abs(ball.y - target.y) < target.h / 2 + ball.r) {
+      ball.y = target.y - target.h / 2 - ball.r - 2;
+    }
+  });
+  ["left", "right"].forEach(side => {
+    const { pivotX, pivotY, endX, endY } = flipperSegment(side, false);
+    const dx = endX - pivotX, dy = endY - pivotY;
+    const t = Math.max(0, Math.min(1, ((ball.x - pivotX) * dx + (ball.y - pivotY) * dy) / (dx * dx + dy * dy)));
+    const closestX = pivotX + t * dx, closestY = pivotY + t * dy;
+    const offsetX = ball.x - closestX, offsetY = ball.y - closestY;
+    const distance = Math.hypot(offsetX, offsetY);
+    if (distance > 0 && distance < ball.r + 12) {
+      ball.x = closestX + offsetX / distance * (ball.r + 13);
+      ball.y = closestY + offsetY / distance * (ball.r + 13);
+    }
+  });
   if (ball.x > 640 && ball.y < 820) ball.x = 638;
   ball.vx = 0; ball.vy = 120;
 }

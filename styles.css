@@ -66,8 +66,8 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 .skill-tab.active { border-color: color-mix(in srgb, var(--skill), transparent 40%); background: color-mix(in srgb, var(--skill), #0c141d 91%); box-shadow: inset 0 0 16px color-mix(in srgb, var(--skill), transparent 94%); }
 .clear-btn { padding: 6px 9px; border: 0; background: transparent; color: #81919d; font-size: 10px; cursor: pointer; }
 .clear-btn:hover { color: var(--text); }
-.draw-canvas-wrap { position: relative; overflow: hidden; border: 1px solid #263846; border-radius: 9px; background: #0b121a; }
-#draw-canvas { display: block; width: 100%; height: auto; aspect-ratio: 2 / 1; cursor: crosshair; touch-action: none; }
+.draw-canvas-wrap { position: relative; display: flex; justify-content: center; overflow: hidden; border: 1px solid #263846; border-radius: 9px; background: #0b121a; }
+#draw-canvas { display: block; width: min(100%, 320px); height: auto; aspect-ratio: 4 / 5; cursor: crosshair; touch-action: none; }
 .draw-hint { position: absolute; top: 50%; left: 50%; color: #394a55; font-size: 13px; pointer-events: none; transform: translate(-50%, -50%); }
 .draw-canvas-wrap:has(#draw-canvas:not(:active)) .draw-hint { opacity: .7; }
 .draw-canvas-wrap.has-drawing .draw-hint { display: none; }
@@ -115,7 +115,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 .canvas-score { position: absolute; top: 10px; left: 12px; display: grid; padding: 4px 7px; border: 1px solid #324856; border-radius: 5px; background: rgb(5 12 19 / 82%); }
 .canvas-score span { color: #7c919e; font: 7px "DM Mono", monospace; letter-spacing: .15em; }
 .canvas-score b { color: var(--cyan); font: 13px "DM Mono", monospace; }
-.launch-overlay { position: absolute; right: 3.5%; bottom: 7%; display: grid; justify-items: center; gap: 4px; padding: 9px 11px; border: 1px solid #304a56; border-radius: 9px; background: rgb(7 15 23 / 91%); text-align: center; transition: opacity .2s; }
+.launch-overlay { position: absolute; top: 3.5%; left: 3.5%; display: grid; justify-items: center; gap: 4px; padding: 9px 11px; border: 1px solid #304a56; border-radius: 9px; background: rgb(7 15 23 / 91%); text-align: center; transition: opacity .2s; }
 .launch-overlay b { color: var(--cyan); font: 10px "DM Mono", monospace; letter-spacing: .12em; }
 .launch-overlay span { color: #b5c3c8; font: 8px "DM Mono", monospace; }
 .launch-overlay button { width: 34px; height: 34px; margin: 2px; border: 1px solid #2d98a8; border-radius: 50%; background: #13303a; color: var(--cyan); font-size: 21px; cursor: pointer; box-shadow: 0 0 14px rgb(85 243 255 / 18%); }

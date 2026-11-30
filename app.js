@@ -464,7 +464,7 @@ function useSkill(index) {
   const origin = path[0];
   const scale = Math.min(1.75, 720 / Math.max(1, strokeLength(path)));
   const points = path.map(p => ({
-    x: Math.max(82, Math.min(648, game.ball.x + (p.x - origin.x) * scale)),
+    x: Math.max(82, Math.min(638, game.ball.x + (p.x - origin.x) * scale)),
     y: Math.max(70, Math.min(875, game.ball.y + (p.y - origin.y) * scale))
   }));
   game.skillAnimation = { skill: index, points, index: 0, progress: 0, speed: 740 };
@@ -513,7 +513,7 @@ function updateGame(dt) {
     ball.x = 690;
     if (ball.y <= 145 && ball.vy < 0) {
       ball.inLauncher = false;
-      ball.x = 646;
+      ball.x = 638;
       ball.y = 145;
       ball.vx = -180;
       ball.vy = -Math.abs(ball.vy) * .8;

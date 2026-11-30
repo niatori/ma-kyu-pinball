@@ -7,11 +7,11 @@ const LIMITS = [260, 440, 660];
 const MAX_BALL_SPEED = 760;
 const BALL_RADIUS = 12;
 const FLIPPER_Y = 816;
-const FLIPPER_LENGTH = 112;
+const FLIPPER_LENGTH = 102;
 const LEFT_FLIPPER_PIVOT = 270;
 const RIGHT_FLIPPER_PIVOT = 530;
-const DRAIN_LEFT = 386;
-const DRAIN_RIGHT = 414;
+const GAME_OVER_Y = 850;
+const RETURN_GUIDES = ["left", "right"].map(createReturnGuide);
 const LABELS = ["A", "B", "C"];
 const COLORS = ["#55f3ff", "#ff52da", "#b8ff65"];
 const STORAGE = "ma-kyu-pinball-v1";
@@ -28,6 +28,26 @@ let musicNodes = [];
 let flippers = { left: false, right: false };
 let savedTotals = loadTotals();
 let activeTotalKey = "";
+
+function createReturnGuide(side) {
+  const mirror = x => side === "left" ? x : WIDTH - x;
+  const points = [];
+  const curves = [
+    [[82, 692], [117, 731], [178, 758]],
+    [[178, 758], [220, 790], [270, 816]]
+  ];
+  curves.forEach(([start, control, end]) => {
+    for (let step = points.length ? 1 : 0; step <= 12; step++) {
+      const t = step / 12;
+      const inverse = 1 - t;
+      points.push({
+        x: mirror(inverse * inverse * start[0] + 2 * inverse * t * control[0] + t * t * end[0]),
+        y: inverse * inverse * start[1] + 2 * inverse * t * control[1] + t * t * end[1]
+      });
+    }
+  });
+  return points;
+}
 
 function loadTotals() {
   try {
@@ -303,16 +323,16 @@ function drawBoard(ctx, state, showEffects = true) {
   for (let i = 0; i < 3; i++) {
     ctx.beginPath(); ctx.arc(215 + i * 180, 130, 11, 0, Math.PI * 2); ctx.fillStyle = i === 1 ? "#ff52da" : "#55f3ff"; ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 13; ctx.fill(); ctx.shadowBlur = 0;
   }
-  ctx.strokeStyle = "#395064"; ctx.lineWidth = 5;
-  ctx.beginPath(); ctx.moveTo(82, 692); ctx.quadraticCurveTo(117, 731, 178, 758); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(718, 692); ctx.quadraticCurveTo(683, 731, 622, 758); ctx.stroke();
+  ctx.strokeStyle = "#395064"; ctx.lineWidth = 6; ctx.lineCap = "round";
+  ctx.beginPath(); ctx.moveTo(82, 692); ctx.quadraticCurveTo(117, 731, 178, 758); ctx.quadraticCurveTo(220, 790, 270, 816); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(718, 692); ctx.quadraticCurveTo(683, 731, 622, 758); ctx.quadraticCurveTo(580, 790, 530, 816); ctx.stroke();
   drawFlipper(ctx, "left", state && flippers.left, "#55f3ff");
   drawFlipper(ctx, "right", state && flippers.right, "#ff52da");
   ctx.strokeStyle = "#52677b"; ctx.lineWidth = 4;
-  ctx.beginPath(); ctx.moveTo(70, 902); ctx.lineTo(386, 902); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(414, 902); ctx.lineTo(730, 902); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(386, 902); ctx.lineTo(386, 885); ctx.lineTo(414, 885); ctx.lineTo(414, 902); ctx.strokeStyle = "#ff3c73"; ctx.lineWidth = 3; ctx.shadowColor = "#ff3c73"; ctx.shadowBlur = 15; ctx.stroke(); ctx.shadowBlur = 0;
-  ctx.fillStyle = "#ff688c"; ctx.font = "bold 15px sans-serif"; ctx.textAlign = "center"; ctx.fillText("DRAIN", 400, 881); ctx.textAlign = "left";
+  ctx.beginPath(); ctx.moveTo(70, 862); ctx.lineTo(370, 862); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(430, 862); ctx.lineTo(730, 862); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(370, 862); ctx.lineTo(370, 845); ctx.lineTo(430, 845); ctx.lineTo(430, 862); ctx.strokeStyle = "#ff3c73"; ctx.lineWidth = 3; ctx.shadowColor = "#ff3c73"; ctx.shadowBlur = 15; ctx.stroke(); ctx.shadowBlur = 0;
+  ctx.fillStyle = "#ff688c"; ctx.font = "bold 15px sans-serif"; ctx.textAlign = "center"; ctx.fillText("DRAIN", 400, 841); ctx.textAlign = "left";
   if (state) {
     state.effects = state.effects.filter(effect => performance.now() - effect.time < 420);
     if (showEffects && !state.skillAnimation) state.effects.forEach(effect => {
@@ -543,23 +563,12 @@ function updateGame(dt) {
   }
   collideBumpers();
   collideTargets();
+  collideReturnGuides();
   collideFlipper("left", flippers.left);
   collideFlipper("right", flippers.right);
-  if (ball.y >= 878 && !ball.inLauncher) {
-    const leftTip = flipperSegment("left", flippers.left).endX;
-    const rightTip = flipperSegment("right", flippers.right).endX;
-    const canDrain = ball.x > Math.max(DRAIN_LEFT, leftTip) + ball.r
-      && ball.x < Math.min(DRAIN_RIGHT, rightTip) - ball.r;
-    if (canDrain && ball.y >= 915) {
-      finishGame();
-      return;
-    }
-    if (!canDrain) {
-      ball.y = 878;
-      ball.vy = -Math.max(180, Math.abs(ball.vy) * .62);
-      ball.vx += ball.x < WIDTH / 2 ? 80 : -80;
-      limitBallSpeed(ball);
-    }
+  if (!ball.inLauncher && ball.y >= GAME_OVER_Y) {
+    finishGame();
+    return;
   }
   updateScore();
 }
@@ -608,6 +617,42 @@ function collideTargets() {
       limitBallSpeed(ball);
       award(target.score, target.x, target.y, target.color, `target-${i}`);
       sound(760, .14, "sine", .05);
+    }
+  });
+}
+
+function collideReturnGuides() {
+  resolveReturnGuideOverlaps(game.ball, true);
+}
+
+function resolveReturnGuideOverlaps(ball, bounce) {
+  RETURN_GUIDES.forEach(points => {
+    for (let i = 1; i < points.length; i++) {
+      const start = points[i - 1], end = points[i];
+      const dx = end.x - start.x, dy = end.y - start.y;
+      const t = Math.max(0, Math.min(1, ((ball.x - start.x) * dx + (ball.y - start.y) * dy) / (dx * dx + dy * dy)));
+      const closestX = start.x + t * dx, closestY = start.y + t * dy;
+      const offsetX = ball.x - closestX, offsetY = ball.y - closestY;
+      const distance = Math.hypot(offsetX, offsetY), minimum = ball.r + 3;
+      if (distance >= minimum) continue;
+      const length = Math.hypot(dx, dy);
+      let nx = distance ? offsetX / distance : -dy / length;
+      let ny = distance ? offsetY / distance : dx / length;
+      if (!distance && ball.vx * nx + ball.vy * ny > 0) {
+        nx = -nx;
+        ny = -ny;
+      }
+      ball.x = closestX + nx * minimum;
+      ball.y = closestY + ny * minimum;
+      const towardGuide = ball.vx * nx + ball.vy * ny;
+      if (bounce && towardGuide < 0) {
+        ball.vx -= 1.65 * towardGuide * nx;
+        ball.vy -= 1.65 * towardGuide * ny;
+        ball.vx *= .86;
+        ball.vy *= .86;
+        limitBallSpeed(ball);
+        sound(190, .05, "square", .014);
+      }
     }
   });
 }
@@ -694,6 +739,10 @@ function updateSkill(dt) {
     const t = distance === 0 ? 1 : animation.progress / distance;
     ball.x = from.x + (to.x - from.x) * t;
     ball.y = from.y + (to.y - from.y) * t;
+    if (ball.y >= GAME_OVER_Y) {
+      finishGame();
+      return;
+    }
     checkSkillHits();
     if (animation.progress >= distance) { animation.index++; animation.progress = 0; }
   }
@@ -742,6 +791,7 @@ function adjustBallPosition() {
       ball.y = target.y - target.h / 2 - ball.r - 2;
     }
   });
+  resolveReturnGuideOverlaps(ball, false);
   ["left", "right"].forEach(side => {
     const { pivotX, pivotY, endX, endY } = flipperSegment(side, false);
     const dx = endX - pivotX, dy = endY - pivotY;

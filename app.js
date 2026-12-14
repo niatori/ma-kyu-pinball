@@ -44,6 +44,7 @@ let musicStep = 0;
 let flippers = { left: false, right: false };
 let savedTotals = loadTotals();
 let activeTotalKey = "";
+let nextBallId = 0;
 
 function createReturnGuide(side) {
   const mirror = x => side === "left" ? x : WIDTH - x;
@@ -364,10 +365,11 @@ function drawBoard(ctx, state, showEffects = true) {
   ctx.beginPath(); ctx.moveTo(50, 902); ctx.lineTo(730, 902); ctx.stroke();
   if (state) {
     const balls = state.balls?.length ? state.balls : [state.ball];
-    const skillPlaying = balls.some(ball => Boolean(ball.skillAnimation));
-    state.effects = state.effects.filter(effect => performance.now() - effect.time < 820);
-    if (showEffects && !skillPlaying) state.effects.forEach(effect => {
-      const progress = (performance.now() - effect.time) / 820;
+    const now = performance.now();
+    state.effects = state.effects.filter(effect => now - effect.time < 820);
+    state.skillEffects = (state.skillEffects || []).filter(effect => now - effect.time < effect.duration);
+    if (showEffects) state.effects.forEach(effect => {
+      const progress = (now - effect.time) / 820;
       const alpha = 1 - progress;
       ctx.save();
       ctx.globalAlpha = alpha;
@@ -393,8 +395,9 @@ function drawBoard(ctx, state, showEffects = true) {
       });
       ctx.restore();
     });
-    if (showEffects && !skillPlaying && state.tableFlash) {
-      const progress = (performance.now() - state.tableFlash.time) / 360;
+    if (showEffects) state.skillEffects.forEach(effect => drawSkillBurst(ctx, effect, now));
+    if (showEffects && state.tableFlash) {
+      const progress = (now - state.tableFlash.time) / 360;
       if (progress < 1) {
         ctx.fillStyle = `${state.tableFlash.color}${Math.round((1 - progress) * 30).toString(16).padStart(2, "0")}`;
         ctx.fillRect(96, 52, PLAYFIELD_RIGHT - 96, 844);
@@ -403,6 +406,7 @@ function drawBoard(ctx, state, showEffects = true) {
       }
     }
     balls.forEach(ball => {
+      if (showEffects && ball.skillAnimation) drawSkillAura(ctx, ball, now);
       if (ball.trail.length > 1) {
         const trailColor = ball.skillAnimation ? COLORS[ball.skillAnimation.skill] : "#55f3ff";
         ctx.save();
@@ -426,6 +430,72 @@ function drawBoard(ctx, state, showEffects = true) {
       ctx.fillStyle = "#fff"; ctx.shadowColor = ball.skillAnimation ? COLORS[ball.skillAnimation.skill] : "#55f3ff"; ctx.shadowBlur = 32; ctx.fill(); ctx.shadowBlur = 0;
     });
   }
+  ctx.restore();
+}
+
+function drawSkillBurst(ctx, effect, now) {
+  const progress = Math.min(1, (now - effect.time) / effect.duration);
+  const alpha = 1 - progress;
+  const color = COLORS[effect.skill];
+  const radius = 14 + progress * (effect.phase === "start" ? 108 : 132);
+  ctx.save();
+  ctx.translate(effect.x, effect.y);
+  ctx.rotate(progress * .45);
+  ctx.globalCompositeOperation = "lighter";
+  ctx.globalAlpha = alpha;
+  [0, 1, 2].forEach(ring => {
+    ctx.beginPath();
+    ctx.ellipse(0, 0, radius + ring * 9, radius * (.42 + ring * .08), ring * .38, 0, Math.PI * 2);
+    ctx.strokeStyle = ring === 1 ? "#ffffff" : color;
+    ctx.lineWidth = ring === 1 ? 2 : 3;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 20;
+    ctx.stroke();
+  });
+  for (let ray = 0; ray < 12; ray++) {
+    const angle = Math.PI * 2 * ray / 12;
+    const inner = radius * (.58 + (ray % 3) * .06);
+    const outer = inner + 18 + (ray % 4) * 7;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(angle) * inner, Math.sin(angle) * inner);
+    ctx.lineTo(Math.cos(angle) * outer, Math.sin(angle) * outer);
+    ctx.strokeStyle = ray % 3 ? color : "#ffffff";
+    ctx.lineWidth = ray % 3 ? 2 : 3;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 14;
+    ctx.stroke();
+  }
+  effect.particles.forEach(particle => {
+    const distance = particle.distance * progress;
+    const x = Math.cos(particle.angle) * distance;
+    const y = Math.sin(particle.angle) * distance;
+    ctx.beginPath();
+    ctx.arc(x, y, particle.size * (1 - progress * .75), 0, Math.PI * 2);
+    ctx.fillStyle = particle.color;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 12;
+    ctx.fill();
+  });
+  ctx.restore();
+}
+
+function drawSkillAura(ctx, ball, now) {
+  const color = COLORS[ball.skillAnimation.skill];
+  const pulse = .5 + Math.sin(now / 46) * .5;
+  ctx.save();
+  ctx.translate(ball.x, ball.y);
+  ctx.rotate(now / 900);
+  ctx.globalCompositeOperation = "lighter";
+  [0, 1].forEach(ring => {
+    ctx.beginPath();
+    ctx.ellipse(0, 0, ball.r + 12 + ring * 8, ball.r + 5 + ring * 4, ring * .4, 0, Math.PI * 2);
+    ctx.strokeStyle = ring ? color : "#ffffff";
+    ctx.globalAlpha = .48 + pulse * .32;
+    ctx.lineWidth = ring ? 2 : 3;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 18 + pulse * 12;
+    ctx.stroke();
+  });
   ctx.restore();
 }
 
@@ -480,7 +550,7 @@ function startGame() {
   const firstBall = createBall(LAUNCHER_CENTER, 820, 0, 0, false, false);
   game = {
     score: 0, ball: firstBall, balls: [firstBall], addedBalls: 0, timeToNextBall: BALL_SPAWN_INTERVAL,
-    effects: [], trail: firstBall.trail, tableFlash: null,
+    effects: [], skillEffects: [], trail: firstBall.trail, tableFlash: null, leaderBallId: firstBall.id,
     cooldowns: [0, 0, 0], skillAnimation: null, hitLocks: new Set(), previousFlippers: { ...flippers }, running: true
   };
   screen = "play";
@@ -489,6 +559,7 @@ function startGame() {
 
 function createBall(x, y, vx, vy, launched = true, inLauncher = false) {
   return {
+    id: nextBallId++, skillHeading: Math.random() * Math.PI * 2,
     x, y, vx, vy, r: BALL_RADIUS, launched, inLauncher, drained: false,
     hitLocks: new Set(), trail: [], skillAnimation: null, wallSoundCooldowns: {}
   };
@@ -571,7 +642,9 @@ function handleKeyUp(event) {
 }
 
 function useSkill(index) {
-  if (!game || !game.ball.launched || game.skillAnimation || game.cooldowns[index] > 0) return;
+  if (!game || game.cooldowns[index] > 0) return;
+  const activeBalls = game.balls.filter(ball => !ball.drained && ball.launched);
+  if (!activeBalls.length || activeBalls.some(ball => ball.skillAnimation)) return;
   const path = strokes[index];
   if (path.length < 2) return;
   game.cooldowns[index] = [5, 10, 15][index];
@@ -579,24 +652,53 @@ function useSkill(index) {
   const length = strokeLength(path);
   const effectiveLength = Math.min(length, SKILL_DISTANCE_LIMITS[index]);
   const scale = Math.min(MAX_SKILL_SCALE, SKILL_TRAVEL_DISTANCE / Math.max(1, effectiveLength)) * effectiveLength / length;
-  const points = path.map((p, index) => ({
-    x: index === 0 ? game.ball.x : Math.max(82, Math.min(PLAYFIELD_RIGHT - game.ball.r, game.ball.x + (p.x - origin.x) * scale)),
-    y: index === 0 ? game.ball.y : Math.max(70, Math.min(920, game.ball.y + (p.y - origin.y) * scale))
-  }));
-  game.skillAnimation = { skill: index, points, index: 0, progress: 0, speed: 740 };
-  game.ball.skillAnimation = game.skillAnimation;
-  game.hitLocks.clear();
-  flashSkill();
-  sound(410 + index * 160, .22, "sine", .04);
+  activeBalls.forEach(ball => {
+    const rotation = ball.id === game.leaderBallId ? 0 : ball.skillHeading;
+    const cos = Math.cos(rotation), sin = Math.sin(rotation);
+    const points = path.map((point, pointIndex) => {
+      const dx = point.x - origin.x, dy = point.y - origin.y;
+      const rotatedX = dx * cos - dy * sin;
+      const rotatedY = dx * sin + dy * cos;
+      return {
+        x: pointIndex === 0 ? ball.x : Math.max(82, Math.min(PLAYFIELD_RIGHT - ball.r, ball.x + rotatedX * scale)),
+        y: pointIndex === 0 ? ball.y : Math.max(70, Math.min(920, ball.y + rotatedY * scale))
+      };
+    });
+    ball.skillAnimation = { skill: index, points, index: 0, progress: 0, speed: 740 };
+    ball.hitLocks.clear();
+    createSkillBurst(ball.x, ball.y, index, "start");
+  });
+  activateBall(game.ball);
+  game.tableFlash = { color: COLORS[index], time: performance.now() };
+  flashSkill(index);
+  sound(260 + index * 70, .28, "sawtooth", .025);
+  sound(520 + index * 110, .36, "sine", .035);
+  sound(1040 + index * 150, .2, "triangle", .018);
 }
 
-function flashSkill() {
+function createSkillBurst(x, y, skill, phase) {
+  const particles = Array.from({ length: 20 }, (_, particle) => ({
+    angle: Math.PI * 2 * particle / 20 + (Math.random() - .5) * .18,
+    distance: 45 + Math.random() * 105,
+    size: 2 + Math.random() * 3,
+    color: particle % 4 === 0 ? "#ffffff" : COLORS[skill]
+  }));
+  game.skillEffects.push({
+    x, y, skill, phase, time: performance.now(),
+    duration: phase === "start" ? 720 : 860, particles
+  });
+  if (game.skillEffects.length > 80) game.skillEffects.splice(0, game.skillEffects.length - 80);
+}
+
+function flashSkill(index) {
   const flash = document.getElementById("skill-flash");
   if (!flash) return;
+  flash.textContent = `SKILL ${LABELS[index]} ✦`;
+  flash.style.setProperty("--skill-color", COLORS[index]);
   flash.classList.remove("show");
   void flash.offsetWidth;
   flash.classList.add("show");
-  setTimeout(() => flash.classList.remove("show"), 650);
+  setTimeout(() => flash.classList.remove("show"), 900);
 }
 
 function gameLoop(now) {
@@ -643,6 +745,9 @@ function updateGame(dt) {
   if (!game.balls.length) {
     finishGame();
     return;
+  }
+  if (!game.balls.some(ball => ball.id === game.leaderBallId)) {
+    game.leaderBallId = game.balls[0].id;
   }
   game.ball = game.balls[0];
   activateBall(game.ball);
@@ -1018,9 +1123,7 @@ function award(points, x, y, color, lock) {
   game.hitLocks.add(lock);
   game.score += points;
   updateScore();
-  if (!game.skillAnimation) {
-    createImpactEffect(x, y, color);
-  }
+  createImpactEffect(x, y, color);
 }
 
 function createImpactEffect(x, y, color) {
@@ -1042,11 +1145,12 @@ function updateScore() {
 }
 
 function updateCooldownUI() {
+  const skillPlaying = game.balls.some(ball => Boolean(ball.skillAnimation));
   game.cooldowns.forEach((time, i) => {
     const button = document.querySelector(`[data-use-skill="${i}"]`);
     const label = document.getElementById(`cooldown-${i}`);
     const bar = document.getElementById(`cooldown-bar-${i}`);
-    if (button) button.disabled = !game.ball.launched || time > 0 || Boolean(game.skillAnimation);
+    if (button) button.disabled = !game.ball.launched || time > 0 || skillPlaying;
     if (label) label.textContent = time > 0 ? `${time.toFixed(1)}s` : "READY";
     if (bar) bar.style.transform = `scaleX(${Math.max(0, 1 - time / [5, 10, 15][i])})`;
   });
@@ -1070,6 +1174,7 @@ function updateSkill(dt) {
     ball.y = from.y + (to.y - from.y) * t;
     if (ball.y >= GAME_OVER_Y) {
       ball.drained = true;
+      ball.skillAnimation = null;
       game.skillAnimation = null;
       return;
     }
@@ -1081,6 +1186,8 @@ function updateSkill(dt) {
   if (animation.index >= points.length - 1) {
     ball.x = points[points.length - 1].x; ball.y = points[points.length - 1].y;
     adjustBallPosition();
+    createSkillBurst(ball.x, ball.y, animation.skill, "finish");
+    game.tableFlash = { color: COLORS[animation.skill], time: performance.now() };
     game.skillAnimation = null;
     ball.skillAnimation = null;
     game.hitLocks.clear();

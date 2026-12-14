@@ -121,9 +121,9 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--cyan); outline-
 .launch-overlay button { width: 34px; height: 34px; margin: 2px; border: 1px solid #2d98a8; border-radius: 50%; background: #13303a; color: var(--cyan); font-size: 21px; cursor: pointer; box-shadow: 0 0 14px rgb(85 243 255 / 18%); }
 .launch-overlay small { color: #6e828c; font-size: 7px; }
 .launch-overlay.hidden { opacity: 0; pointer-events: none; }
-.skill-flash { position: absolute; top: 35%; left: 50%; color: var(--cyan); font: 18px "DM Mono", monospace; letter-spacing: .22em; opacity: 0; pointer-events: none; transform: translate(-50%, -50%) scale(.8); text-shadow: 0 0 18px var(--cyan); }
-.skill-flash.show { animation: skill-flash .65s ease-out; }
-@keyframes skill-flash { 15% { opacity: 1; transform: translate(-50%, -50%) scale(1.05); } 100% { opacity: 0; transform: translate(-50%, -80%) scale(1.25); } }
+.skill-flash { position: absolute; top: 35%; left: 50%; color: var(--skill-color, var(--cyan)); font: 700 20px "DM Mono", monospace; letter-spacing: .22em; opacity: 0; pointer-events: none; transform: translate(-50%, -50%) scale(.8); text-shadow: 0 0 18px var(--skill-color, var(--cyan)), 0 0 36px var(--skill-color, var(--cyan)); }
+.skill-flash.show { animation: skill-flash .85s cubic-bezier(.16,.76,.24,1) both; }
+@keyframes skill-flash { 12% { opacity: 1; transform: translate(-50%, -50%) scale(1.18); } 35% { opacity: 1; transform: translate(-50%, -52%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -92%) scale(1.32); } }
 .controls { margin: 11px 0 13px; }
 .flipper-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .flip-control { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 11px; border: 1px solid #2a3d4a; border-radius: 8px; background: #0b141d; color: #a4b7c1; font: 9px "DM Mono", monospace; cursor: pointer; user-select: none; touch-action: none; }

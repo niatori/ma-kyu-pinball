@@ -13,8 +13,10 @@ const BALL_SPAWN_INTERVAL = 10;
 const BALL_RADIUS = 12;
 const FLIPPER_Y = 816;
 const FLIPPER_LENGTH = 102;
-const FLIPPER_COLLISION_RADIUS = 12;
-const FLIPPER_POSE_SAMPLES = 12;
+const FLIPPER_COLLISION_RADIUS = 10.5;
+const MAX_PHYSICS_STEP = 1 / 240;
+const WALL_SOUND_COOLDOWN = .24;
+const MIN_WALL_IMPACT_SPEED = 140;
 const LEFT_FLIPPER_PIVOT = 270;
 const RIGHT_FLIPPER_PIVOT = 530;
 const LAUNCHER_LEFT = 632;
@@ -488,7 +490,7 @@ function startGame() {
 function createBall(x, y, vx, vy, launched = true, inLauncher = false) {
   return {
     x, y, vx, vy, r: BALL_RADIUS, launched, inLauncher, drained: false,
-    hitLocks: new Set(), trail: [], skillAnimation: null
+    hitLocks: new Set(), trail: [], skillAnimation: null, wallSoundCooldowns: {}
   };
 }
 
@@ -658,57 +660,120 @@ function activateBall(ball) {
 
 function updateBallPhysics(dt, previousFlippers = flippers) {
   const ball = game.ball;
-  const previousX = ball.x;
-  const previousY = ball.y;
-  ball.vy += (ball.inLauncher ? 380 : 600) * dt;
-  ball.x += ball.vx * dt;
-  ball.y += ball.vy * dt;
-  ball.vx *= Math.pow(.997, dt * 60);
-  ball.vy *= Math.pow(.999, dt * 60);
-  limitBallSpeed(ball);
+  const substepCount = Math.max(1, Math.ceil(dt / MAX_PHYSICS_STEP));
+  const step = dt / substepCount;
+  const previousPoses = {
+    left: flipperSegment("left", previousFlippers.left),
+    right: flipperSegment("right", previousFlippers.right)
+  };
+  const currentPoses = {
+    left: flipperSegment("left", flippers.left),
+    right: flipperSegment("right", flippers.right)
+  };
+
+  for (let index = 0; index < substepCount; index++) {
+    const previousX = ball.x;
+    const previousY = ball.y;
+    const progressStart = index / substepCount;
+    const progressEnd = (index + 1) / substepCount;
+    tickWallSoundCooldowns(ball, step);
+    ball.vy += (ball.inLauncher ? 380 : 600) * step;
+    ball.x += ball.vx * step;
+    ball.y += ball.vy * step;
+    ball.vx *= Math.pow(.997, step * 60);
+    ball.vy *= Math.pow(.999, step * 60);
+    limitBallSpeed(ball);
+
+    if (ball.inLauncher) {
+      ball.x = LAUNCHER_CENTER;
+      if (ball.y <= 145 && ball.vy < 0) {
+        ball.inLauncher = false;
+        ball.x = PLAYFIELD_RIGHT + ball.r * 2;
+        ball.y = 145;
+        ball.vx = -180;
+        ball.vy = -Math.abs(ball.vy) * .8;
+        game.trail = [];
+      }
+    } else {
+      collideTableWalls(ball);
+    }
+
+    if (!ball.inLauncher) {
+      collideBumpers();
+      collideTargets();
+      collideReturnGuides();
+      ["left", "right"].forEach(side => {
+        const startPose = interpolateFlipperPose(previousPoses[side], currentPoses[side], progressStart);
+        const endPose = interpolateFlipperPose(previousPoses[side], currentPoses[side], progressEnd);
+        collideFlipper(
+          side, flippers[side], previousX, previousY, startPose, endPose, step
+        );
+      });
+    }
+    if (!ball.inLauncher && ball.y >= GAME_OVER_Y) {
+      ball.drained = true;
+      return;
+    }
+  }
   game.trail.push({ x: ball.x, y: ball.y });
   if (game.trail.length > 7) game.trail.shift();
-  if (ball.inLauncher) {
-    ball.x = LAUNCHER_CENTER;
-    if (ball.y <= 145 && ball.vy < 0) {
-      ball.inLauncher = false;
-      ball.x = PLAYFIELD_RIGHT + ball.r * 2;
-      ball.y = 145;
-      ball.vx = -180;
-      ball.vy = -Math.abs(ball.vy) * .8;
-      game.trail = [];
-    }
-  } else {
-    const sideFactor = Math.max(0, Math.min(1, (ball.y - 48) / 852));
-    const leftWall = 92 - 42 * sideFactor;
-    const rightWall = 708 + 42 * sideFactor;
-    if (ball.x < leftWall + ball.r) {
-      ball.x = leftWall + ball.r;
-      ball.vx = Math.abs(ball.vx) * .72;
-      sound(180, .04, "square", .012);
-    }
-    if (ball.x > rightWall - ball.r) {
-      ball.x = rightWall - ball.r;
-      ball.vx = -Math.abs(ball.vx) * .72;
-    }
-    if (ball.y < 62) {
-      ball.y = 62;
-      ball.vy = Math.abs(ball.vy) * .72;
-    }
-    if (ball.x > PLAYFIELD_RIGHT - ball.r && ball.y > 150 && ball.y < GAME_OVER_Y) {
-      ball.x = PLAYFIELD_RIGHT - ball.r;
-      ball.vx = -Math.abs(ball.vx) * .72;
+}
+
+function tickWallSoundCooldowns(ball, dt) {
+  Object.keys(ball.wallSoundCooldowns).forEach(surface => {
+    ball.wallSoundCooldowns[surface] = Math.max(0, ball.wallSoundCooldowns[surface] - dt);
+  });
+}
+
+function playWallImpact(ball, surface, impactSpeed) {
+  if (impactSpeed < MIN_WALL_IMPACT_SPEED || ball.wallSoundCooldowns[surface] > 0) return;
+  ball.wallSoundCooldowns[surface] = WALL_SOUND_COOLDOWN;
+  sound(150 + Math.min(70, impactSpeed * .06), .028, "square", .005);
+}
+
+function collideTableWalls(ball) {
+  const sideFactor = Math.max(0, Math.min(1, (ball.y - 48) / 852));
+  const wallSlope = -42 / 852;
+  const rightWallSlope = 42 / 852;
+  const leftWall = 92 - 42 * sideFactor;
+  const rightWall = 708 + 42 * sideFactor;
+  if (ball.x < leftWall + ball.r) {
+    const nx = 1 / Math.hypot(1, wallSlope);
+    const ny = -wallSlope * nx;
+    const normalSpeed = ball.vx * nx + ball.vy * ny;
+    ball.x = leftWall + ball.r;
+    if (normalSpeed < 0) {
+      ball.vx -= 1.72 * normalSpeed * nx;
+      ball.vy -= 1.72 * normalSpeed * ny;
+      playWallImpact(ball, "left-wall", -normalSpeed);
     }
   }
-  if (!ball.inLauncher) {
-    collideBumpers();
-    collideTargets();
-    collideReturnGuides();
-    collideFlipper("left", flippers.left, previousX, previousY, previousFlippers.left, dt);
-    collideFlipper("right", flippers.right, previousX, previousY, previousFlippers.right, dt);
+  if (ball.x > rightWall - ball.r) {
+    const nx = -1 / Math.hypot(1, rightWallSlope);
+    const ny = rightWallSlope / Math.hypot(1, rightWallSlope);
+    const normalSpeed = ball.vx * nx + ball.vy * ny;
+    ball.x = rightWall - ball.r;
+    if (normalSpeed < 0) {
+      ball.vx -= 1.72 * normalSpeed * nx;
+      ball.vy -= 1.72 * normalSpeed * ny;
+      playWallImpact(ball, "right-wall", -normalSpeed);
+    }
   }
-  if (!ball.inLauncher && ball.y >= GAME_OVER_Y) {
-    ball.drained = true;
+  if (ball.y < 62) {
+    ball.y = 62;
+    if (ball.vy < 0) {
+      const impactSpeed = -ball.vy;
+      ball.vy = impactSpeed * .72;
+      playWallImpact(ball, "top-wall", impactSpeed);
+    }
+  }
+  if (ball.x > PLAYFIELD_RIGHT - ball.r && ball.y > 150 && ball.y < GAME_OVER_Y) {
+    ball.x = PLAYFIELD_RIGHT - ball.r;
+    if (ball.vx > 0) {
+      const impactSpeed = ball.vx;
+      ball.vx = -impactSpeed * .72;
+      playWallImpact(ball, "shooter-wall", impactSpeed);
+    }
   }
 }
 
@@ -772,8 +837,9 @@ function collideBumpers() {
   const ball = game.ball;
   BUMPERS.forEach((bumper, i) => {
     const dx = ball.x - bumper.x, dy = ball.y - bumper.y, distance = Math.hypot(dx, dy), min = ball.r + bumper.r;
-    if (!game.skillAnimation && distance > min + 12) game.hitLocks.delete(`bumper-${i}`);
-    if (distance >= min || distance === 0) return;
+    const lock = `bumper-${i}`;
+    if (!game.skillAnimation && distance > min + 12) game.hitLocks.delete(lock);
+    if (distance >= min || distance === 0 || game.hitLocks.has(lock)) return;
     const nx = dx / distance, ny = dy / distance;
     ball.x = bumper.x + nx * (min + 1); ball.y = bumper.y + ny * (min + 1);
     const velocity = ball.vx * nx + ball.vy * ny;
@@ -788,8 +854,10 @@ function collideBumpers() {
 function collideTargets() {
   const ball = game.ball;
   TARGETS.forEach((target, i) => {
+    const lock = `target-${i}`;
     const outside = Math.abs(ball.x - target.x) > target.w / 2 + ball.r + 10 || Math.abs(ball.y - target.y) > target.h / 2 + ball.r + 10;
-    if (!game.skillAnimation && outside) game.hitLocks.delete(`target-${i}`);
+    if (!game.skillAnimation && outside) game.hitLocks.delete(lock);
+    if (game.hitLocks.has(lock)) return;
     if (Math.abs(ball.x - target.x) > target.w / 2 + ball.r || Math.abs(ball.y - target.y) > target.h / 2 + ball.r) return;
     if (game.skillAnimation) {
       award(target.score, ball.x, ball.y, target.color, `target-${i}`);
@@ -808,7 +876,7 @@ function collideReturnGuides() {
 }
 
 function resolveReturnGuideOverlaps(ball, bounce) {
-  RETURN_GUIDES.forEach(points => {
+  RETURN_GUIDES.forEach((points, guideIndex) => {
     for (let i = 1; i < points.length; i++) {
       const start = points[i - 1], end = points[i];
       const dx = end.x - start.x, dy = end.y - start.y;
@@ -833,53 +901,67 @@ function resolveReturnGuideOverlaps(ball, bounce) {
         ball.vx *= .86;
         ball.vy *= .86;
         limitBallSpeed(ball);
-        sound(190, .05, "square", .014);
+        playWallImpact(ball, `return-guide-${guideIndex}`, -towardGuide);
       }
     }
   });
 }
 
-function collideFlipper(side, active, previousX = game.ball.x, previousY = game.ball.y, previousActive = active, dt = 1 / 60) {
+function interpolateFlipperPose(start, end, progress) {
+  return {
+    pivotX: start.pivotX,
+    pivotY: start.pivotY,
+    endX: start.endX + (end.endX - start.endX) * progress,
+    endY: start.endY + (end.endY - start.endY) * progress
+  };
+}
+
+function closestPointOnSegment(x, y, startX, startY, endX, endY) {
+  const dx = endX - startX;
+  const dy = endY - startY;
+  const lengthSquared = dx * dx + dy * dy;
+  const t = lengthSquared ? Math.max(0, Math.min(1, ((x - startX) * dx + (y - startY) * dy) / lengthSquared)) : 0;
+  const closestX = startX + t * dx;
+  const closestY = startY + t * dy;
+  return { x: closestX, y: closestY, t, distance: Math.hypot(x - closestX, y - closestY) };
+}
+
+function collideFlipper(side, active, previousX, previousY, startPose, endPose, dt) {
   const ball = game.ball;
-  const start = flipperSegment(side, previousActive);
-  const end = flipperSegment(side, active);
-  const sampleCount = previousActive === active ? 1 : FLIPPER_POSE_SAMPLES;
-  let contact = null;
-  let contactFlipper = end;
-  let closestDistance = Infinity;
+  const sampleCount = 3;
+  let sweptContact = null;
   for (let sample = 0; sample <= sampleCount; sample++) {
     const progress = sample / sampleCount;
-    const flipper = {
-      pivotX: start.pivotX,
-      pivotY: start.pivotY,
-      endX: start.endX + (end.endX - start.endX) * progress,
-      endY: start.endY + (end.endY - start.endY) * progress
-    };
-    const candidate = closestPointsOnSegments(
-      previousX, previousY, ball.x, ball.y,
-      flipper.pivotX, flipper.pivotY, flipper.endX, flipper.endY
-    );
-    if (candidate.distance < closestDistance) {
-      closestDistance = candidate.distance;
-      contact = candidate;
-      contactFlipper = flipper;
+    const pose = interpolateFlipperPose(startPose, endPose, progress);
+    const ballX = previousX + (ball.x - previousX) * progress;
+    const ballY = previousY + (ball.y - previousY) * progress;
+    const point = closestPointOnSegment(ballX, ballY, pose.pivotX, pose.pivotY, pose.endX, pose.endY);
+    if (!sweptContact || point.distance < sweptContact.distance) {
+      sweptContact = { ...point, ballX, ballY, pose };
     }
   }
 
   const minimumDistance = ball.r + FLIPPER_COLLISION_RADIUS;
   const lock = `flipper-${side}`;
-  if (contact.distance > minimumDistance + 6) game.hitLocks.delete(lock);
-  if (contact.distance > minimumDistance) return;
+  const currentPoint = closestPointOnSegment(ball.x, ball.y, endPose.pivotX, endPose.pivotY, endPose.endX, endPose.endY);
+  const overlapping = currentPoint.distance < minimumDistance;
+  if (!overlapping && currentPoint.distance > minimumDistance + 2) game.hitLocks.delete(lock);
+  if (!overlapping && sweptContact.distance >= minimumDistance) return;
 
-  let nx = contact.x1 - contact.x2;
-  let ny = contact.y1 - contact.y2;
+  const contact = overlapping
+    ? { ...currentPoint, ballX: ball.x, ballY: ball.y, pose: endPose }
+    : sweptContact;
+  let nx = contact.ballX - contact.x;
+  let ny = contact.ballY - contact.y;
   if (contact.distance < 1e-6) {
-    const dx = contactFlipper.endX - contactFlipper.pivotX;
-    const dy = contactFlipper.endY - contactFlipper.pivotY;
+    const dx = contact.pose.endX - contact.pose.pivotX;
+    const dy = contact.pose.endY - contact.pose.pivotY;
     const length = Math.hypot(dx, dy) || 1;
     nx = dy / length;
     ny = -dx / length;
-    if (ball.vx * nx + ball.vy * ny > 0) {
+    const surfaceVx = (endPose.endX - startPose.endX) * contact.t / dt;
+    const surfaceVy = (endPose.endY - startPose.endY) * contact.t / dt;
+    if ((ball.vx - surfaceVx) * nx + (ball.vy - surfaceVy) * ny > 0) {
       nx = -nx;
       ny = -ny;
     }
@@ -887,57 +969,38 @@ function collideFlipper(side, active, previousX = game.ball.x, previousY = game.
     nx /= contact.distance;
     ny /= contact.distance;
   }
-  ball.x = contact.x2 + nx * minimumDistance;
-  ball.y = contact.y2 + ny * minimumDistance;
-  const towardSurface = ball.vx * nx + ball.vy * ny;
-  const flipperJustActivated = active && !previousActive;
-  if ((towardSurface >= 0 && !flipperJustActivated) || game.hitLocks.has(lock)) return;
+  if (overlapping) {
+    ball.x = currentPoint.x + nx * (minimumDistance + .05);
+    ball.y = currentPoint.y + ny * (minimumDistance + .05);
+  }
+
+  const surfaceVx = (endPose.endX - startPose.endX) * contact.t / dt;
+  const surfaceVy = (endPose.endY - startPose.endY) * contact.t / dt;
+  const relativeVx = ball.vx - surfaceVx;
+  const relativeVy = ball.vy - surfaceVy;
+  const normalSpeed = relativeVx * nx + relativeVy * ny;
+  if (game.hitLocks.has(lock) || normalSpeed >= -15) return;
   game.hitLocks.add(lock);
 
   if (active) {
-    const dx = contactFlipper.endX - contactFlipper.pivotX;
-    const dy = contactFlipper.endY - contactFlipper.pivotY;
-    const t = Math.max(0, Math.min(1, ((contact.x2 - contactFlipper.pivotX) * dx + (contact.y2 - contactFlipper.pivotY) * dy) / (dx * dx + dy * dy)));
-    const tipPower = Math.pow(t, 1.35);
+    const tipPower = Math.pow(contact.t, 1.35);
     const direction = side === "left" ? 1 : -1;
-    ball.vx = ball.vx * .3 + direction * (60 + tipPower * 140);
-    ball.vy = -Math.max(320, Math.abs(ball.vy) * .3 + 390 + tipPower * 350);
+    ball.vx = ball.vx * .25 + surfaceVx * .25 + direction * (50 + tipPower * 130);
+    ball.vy = -Math.max(320, Math.abs(ball.vy) * .25 + 360 + tipPower * 300 + Math.max(0, -surfaceVy) * .2);
     game.trail = [];
     createImpactEffect(ball.x, ball.y, side === "left" ? "#55f3ff" : "#ff52da");
     sound(310 + tipPower * 260, .14, "triangle", .07);
   } else {
-    const restitution = 1.55;
-    ball.vx -= restitution * towardSurface * nx;
-    ball.vy -= restitution * towardSurface * ny;
-    ball.vx *= .9;
-    ball.vy *= .9;
+    const restitution = .58;
+    let tangentVx = relativeVx - normalSpeed * nx;
+    let tangentVy = relativeVy - normalSpeed * ny;
+    tangentVx *= .96;
+    tangentVy *= .96;
+    ball.vx = surfaceVx + tangentVx - restitution * normalSpeed * nx;
+    ball.vy = surfaceVy + tangentVy - restitution * normalSpeed * ny;
     sound(190, .05, "square", .014);
   }
   limitBallSpeed(ball);
-}
-
-function closestPointsOnSegments(ax, ay, bx, by, cx, cy, dx, dy) {
-  const ux = bx - ax, uy = by - ay;
-  const vx = dx - cx, vy = dy - cy;
-  const wx = ax - cx, wy = ay - cy;
-  const a = ux * ux + uy * uy;
-  const b = ux * vx + uy * vy;
-  const c = vx * vx + vy * vy;
-  const d = ux * wx + uy * wy;
-  const e = vx * wx + vy * wy;
-  const denominator = a * c - b * b;
-  let s = denominator > 1e-8 ? Math.max(0, Math.min(1, (b * e - c * d) / denominator)) : 0;
-  let t = c > 1e-8 ? (b * s + e) / c : 0;
-  if (t < 0) {
-    t = 0;
-    s = a > 1e-8 ? Math.max(0, Math.min(1, -d / a)) : 0;
-  } else if (t > 1) {
-    t = 1;
-    s = a > 1e-8 ? Math.max(0, Math.min(1, (b - d) / a)) : 0;
-  }
-  const x1 = ax + s * ux, y1 = ay + s * uy;
-  const x2 = cx + t * vx, y2 = cy + t * vy;
-  return { x1, y1, x2, y2, distance: Math.hypot(x1 - x2, y1 - y2) };
 }
 
 function limitBallSpeed(ball) {

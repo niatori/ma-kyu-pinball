@@ -743,8 +743,8 @@ function collideTableWalls(ball) {
     const normalSpeed = ball.vx * nx + ball.vy * ny;
     ball.x = leftWall + ball.r;
     if (normalSpeed < 0) {
-      ball.vx -= 1.72 * normalSpeed * nx;
-      ball.vy -= 1.72 * normalSpeed * ny;
+      ball.vx -= 1.84 * normalSpeed * nx;
+      ball.vy -= 1.84 * normalSpeed * ny;
       playWallImpact(ball, "left-wall", -normalSpeed);
     }
   }
@@ -754,8 +754,8 @@ function collideTableWalls(ball) {
     const normalSpeed = ball.vx * nx + ball.vy * ny;
     ball.x = rightWall - ball.r;
     if (normalSpeed < 0) {
-      ball.vx -= 1.72 * normalSpeed * nx;
-      ball.vy -= 1.72 * normalSpeed * ny;
+      ball.vx -= 1.84 * normalSpeed * nx;
+      ball.vy -= 1.84 * normalSpeed * ny;
       playWallImpact(ball, "right-wall", -normalSpeed);
     }
   }
@@ -763,7 +763,7 @@ function collideTableWalls(ball) {
     ball.y = 62;
     if (ball.vy < 0) {
       const impactSpeed = -ball.vy;
-      ball.vy = impactSpeed * .72;
+      ball.vy = impactSpeed * .84;
       playWallImpact(ball, "top-wall", impactSpeed);
     }
   }
@@ -771,7 +771,7 @@ function collideTableWalls(ball) {
     ball.x = PLAYFIELD_RIGHT - ball.r;
     if (ball.vx > 0) {
       const impactSpeed = ball.vx;
-      ball.vx = -impactSpeed * .72;
+      ball.vx = -impactSpeed * .84;
       playWallImpact(ball, "shooter-wall", impactSpeed);
     }
   }
@@ -896,10 +896,11 @@ function resolveReturnGuideOverlaps(ball, bounce) {
       ball.y = closestY + ny * minimum;
       const towardGuide = ball.vx * nx + ball.vy * ny;
       if (bounce && towardGuide < 0) {
-        ball.vx -= 1.65 * towardGuide * nx;
-        ball.vy -= 1.65 * towardGuide * ny;
-        ball.vx *= .86;
-        ball.vy *= .86;
+        const tangentVx = (ball.vx - towardGuide * nx) * .97;
+        const tangentVy = (ball.vy - towardGuide * ny) * .97;
+        const restitution = .82;
+        ball.vx = tangentVx - restitution * towardGuide * nx;
+        ball.vy = tangentVy - restitution * towardGuide * ny;
         limitBallSpeed(ball);
         playWallImpact(ball, `return-guide-${guideIndex}`, -towardGuide);
       }

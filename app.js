@@ -13,7 +13,8 @@ const BALL_SPAWN_INTERVAL = 10;
 const BALL_RADIUS = 12;
 const FLIPPER_Y = 816;
 const FLIPPER_LENGTH = 102;
-const FLIPPER_COLLISION_RADIUS = 11;
+const FLIPPER_COLLISION_RADIUS = 12;
+const FLIPPER_POSE_SAMPLES = 12;
 const LEFT_FLIPPER_PIVOT = 270;
 const RIGHT_FLIPPER_PIVOT = 530;
 const LAUNCHER_LEFT = 632;
@@ -478,7 +479,7 @@ function startGame() {
   game = {
     score: 0, ball: firstBall, balls: [firstBall], addedBalls: 0, timeToNextBall: BALL_SPAWN_INTERVAL,
     effects: [], trail: firstBall.trail, tableFlash: null,
-    cooldowns: [0, 0, 0], skillAnimation: null, hitLocks: new Set(), running: true
+    cooldowns: [0, 0, 0], skillAnimation: null, hitLocks: new Set(), previousFlippers: { ...flippers }, running: true
   };
   screen = "play";
   renderPlay();
@@ -608,8 +609,10 @@ function gameLoop(now) {
 
 function updateGame(dt) {
   game.cooldowns = game.cooldowns.map(time => Math.max(0, time - dt));
+  const previousFlippers = game.previousFlippers;
   const activeBalls = game.balls.filter(ball => !ball.drained && ball.launched);
   if (!activeBalls.length) {
+    game.previousFlippers = { ...flippers };
     updateCooldownUI();
     return;
   }
@@ -625,11 +628,12 @@ function updateGame(dt) {
     if (ball.drained || !ball.launched) return;
     activateBall(ball);
     if (game.skillAnimation) updateSkill(dt);
-    else updateBallPhysics(dt);
+    else updateBallPhysics(dt, previousFlippers);
     ball.hitLocks = game.hitLocks;
     ball.trail = game.trail;
     ball.skillAnimation = game.skillAnimation;
   });
+  game.previousFlippers = { ...flippers };
   if (screen !== "play") return;
 
   collideBalls();
@@ -652,7 +656,7 @@ function activateBall(ball) {
   game.skillAnimation = ball.skillAnimation;
 }
 
-function updateBallPhysics(dt) {
+function updateBallPhysics(dt, previousFlippers = flippers) {
   const ball = game.ball;
   const previousX = ball.x;
   const previousY = ball.y;
@@ -700,8 +704,8 @@ function updateBallPhysics(dt) {
     collideBumpers();
     collideTargets();
     collideReturnGuides();
-    collideFlipper("left", flippers.left, previousX, previousY);
-    collideFlipper("right", flippers.right, previousX, previousY);
+    collideFlipper("left", flippers.left, previousX, previousY, previousFlippers.left, dt);
+    collideFlipper("right", flippers.right, previousX, previousY, previousFlippers.right, dt);
   }
   if (!ball.inLauncher && ball.y >= GAME_OVER_Y) {
     ball.drained = true;
@@ -835,20 +839,43 @@ function resolveReturnGuideOverlaps(ball, bounce) {
   });
 }
 
-function collideFlipper(side, active, previousX = game.ball.x, previousY = game.ball.y) {
+function collideFlipper(side, active, previousX = game.ball.x, previousY = game.ball.y, previousActive = active, dt = 1 / 60) {
   const ball = game.ball;
-  const { pivotX, pivotY, endX, endY } = flipperSegment(side, active);
-  const contact = closestPointsOnSegments(
-    previousX, previousY, ball.x, ball.y,
-    pivotX, pivotY, endX, endY
-  );
+  const start = flipperSegment(side, previousActive);
+  const end = flipperSegment(side, active);
+  const sampleCount = previousActive === active ? 1 : FLIPPER_POSE_SAMPLES;
+  let contact = null;
+  let contactFlipper = end;
+  let closestDistance = Infinity;
+  for (let sample = 0; sample <= sampleCount; sample++) {
+    const progress = sample / sampleCount;
+    const flipper = {
+      pivotX: start.pivotX,
+      pivotY: start.pivotY,
+      endX: start.endX + (end.endX - start.endX) * progress,
+      endY: start.endY + (end.endY - start.endY) * progress
+    };
+    const candidate = closestPointsOnSegments(
+      previousX, previousY, ball.x, ball.y,
+      flipper.pivotX, flipper.pivotY, flipper.endX, flipper.endY
+    );
+    if (candidate.distance < closestDistance) {
+      closestDistance = candidate.distance;
+      contact = candidate;
+      contactFlipper = flipper;
+    }
+  }
+
   const minimumDistance = ball.r + FLIPPER_COLLISION_RADIUS;
-  if (contact.distance >= minimumDistance) return;
+  const lock = `flipper-${side}`;
+  if (contact.distance > minimumDistance + 6) game.hitLocks.delete(lock);
+  if (contact.distance > minimumDistance) return;
 
   let nx = contact.x1 - contact.x2;
   let ny = contact.y1 - contact.y2;
   if (contact.distance < 1e-6) {
-    const dx = endX - pivotX, dy = endY - pivotY;
+    const dx = contactFlipper.endX - contactFlipper.pivotX;
+    const dy = contactFlipper.endY - contactFlipper.pivotY;
     const length = Math.hypot(dx, dy) || 1;
     nx = dy / length;
     ny = -dx / length;
@@ -863,11 +890,14 @@ function collideFlipper(side, active, previousX = game.ball.x, previousY = game.
   ball.x = contact.x2 + nx * minimumDistance;
   ball.y = contact.y2 + ny * minimumDistance;
   const towardSurface = ball.vx * nx + ball.vy * ny;
-  if (towardSurface >= 0) return;
+  const flipperJustActivated = active && !previousActive;
+  if ((towardSurface >= 0 && !flipperJustActivated) || game.hitLocks.has(lock)) return;
+  game.hitLocks.add(lock);
 
   if (active) {
-    const dx = endX - pivotX, dy = endY - pivotY;
-    const t = Math.max(0, Math.min(1, ((contact.x2 - pivotX) * dx + (contact.y2 - pivotY) * dy) / (dx * dx + dy * dy)));
+    const dx = contactFlipper.endX - contactFlipper.pivotX;
+    const dy = contactFlipper.endY - contactFlipper.pivotY;
+    const t = Math.max(0, Math.min(1, ((contact.x2 - contactFlipper.pivotX) * dx + (contact.y2 - contactFlipper.pivotY) * dy) / (dx * dx + dy * dy)));
     const tipPower = Math.pow(t, 1.35);
     const direction = side === "left" ? 1 : -1;
     ball.vx = ball.vx * .3 + direction * (60 + tipPower * 140);

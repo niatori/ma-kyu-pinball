@@ -535,13 +535,22 @@ function renderPlay() {
 
 function launchBall() {
   if (!game || game.ball.launched) return;
-  game.ball.launched = true;
-  game.ball.inLauncher = true;
-  game.ball.vx = -14;
-  game.ball.vy = -MAX_BALL_SPEED;
+  launchBallFromShooter(game.ball);
   document.getElementById("launch-overlay")?.classList.add("hidden");
   startAmbient();
   sound(620, .08, "triangle", .025);
+}
+
+function launchBallFromShooter(ball) {
+  ball.x = LAUNCHER_CENTER;
+  ball.y = 820;
+  ball.vx = -14;
+  ball.vy = -MAX_BALL_SPEED;
+  ball.launched = true;
+  ball.inLauncher = true;
+  ball.drained = false;
+  ball.skillAnimation = null;
+  ball.trail = [];
 }
 
 function handleKeyDown(event) {
@@ -700,26 +709,10 @@ function updateBallPhysics(dt) {
 }
 
 function spawnExtraBall() {
-  const columns = 8;
-  const positions = Array.from({ length: 32 }, (_, index) => ({
-    x: 160 + (index % columns) * 62,
-    y: 580 + Math.floor(index / columns) * 40
-  }));
-  const occupied = game.balls.filter(ball => !ball.drained);
-  const position = positions
-    .slice(game.addedBalls % positions.length)
-    .concat(positions.slice(0, game.addedBalls % positions.length))
-    .find(point => occupied.every(ball => Math.hypot(ball.x - point.x, ball.y - point.y) >= BALL_RADIUS * 2 + 5))
-    || positions[game.addedBalls % positions.length];
-  const source = occupied.find(ball => !ball.inLauncher) || occupied[0];
-  const ball = createBall(
-    position.x,
-    position.y,
-    (source?.vx || 0) * .35 + (Math.random() - .5) * 180,
-    (source?.vy || 0) * .25 + 150 + Math.random() * 100
-  );
-  limitBallSpeed(ball);
+  const ball = createBall(LAUNCHER_CENTER, 820, 0, 0, false, false);
+  launchBallFromShooter(ball);
   game.balls.push(ball);
+  sound(520, .12, "triangle", .018);
 }
 
 function collideBalls() {

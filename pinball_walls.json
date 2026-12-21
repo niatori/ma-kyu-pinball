@@ -415,67 +415,67 @@
         ],
         [
           132,
-          1509.5
+          1565.7
         ],
         [
           149.5,
-          1525
+          1576.5
         ],
         [
           155.5,
-          1529
+          1578.9
         ],
         [
           172.5,
-          1544
+          1589.4
         ],
         [
           178.5,
-          1548
+          1591.8
         ],
         [
           212.5,
-          1577
+          1611.7
         ],
         [
           218.5,
-          1581
+          1614.1
         ],
         [
           229.5,
-          1591
+          1621.2
         ],
         [
           235.5,
-          1595
+          1623.6
         ],
         [
           252.5,
-          1610
+          1634.1
         ],
         [
           258.5,
-          1614
+          1636.5
         ],
         [
           269.5,
-          1624
+          1643.6
         ],
         [
           275.5,
-          1628
+          1646
         ],
         [
           292.5,
-          1643
+          1656.4
         ],
         [
           333.5,
-          1676
+          1678.5
         ],
         [
           340,
-          1682.5
+          1683.3
         ],
         [
           343,
@@ -483,59 +483,59 @@
         ],
         [
           342.5,
-          1689
+          1689.1
         ],
         [
           336.5,
-          1687
+          1688.7
         ],
         [
           331.5,
-          1684
+          1687.1
         ],
         [
           314.5,
-          1669
+          1676.6
         ],
         [
           308.5,
-          1665
+          1674.2
         ],
         [
           211.5,
-          1584
+          1619
         ],
         [
           171.5,
-          1552
+          1597.7
         ],
         [
           131.5,
-          1518
+          1574.3
         ],
         [
           127.5,
-          1518
+          1575.4
         ],
         [
           125,
-          1515.5
+          1573.5
         ],
         [
           125,
-          1513.5
+          1571.5
         ],
         [
           122,
-          1509.5
+          1568.3
         ],
         [
           121,
-          1505.5
+          1564.6
         ],
         [
           125,
-          1504.5
+          1562.5
         ],
         [
           125,
@@ -550,72 +550,64 @@
       "solid": true,
       "vertices": [
         [
-          1406,
-          1349.5
-        ],
-        [
-          1408.5,
-          1349
-        ],
-        [
           1411,
           1351.5
         ],
         [
           1411,
-          1504.5
+          1562.5
         ],
         [
           1415,
-          1505.5
+          1564.6
         ],
         [
-          1415,
-          1507.5
-        ],
-        [
-          1412,
-          1511.5
+          1414,
+          1568.3
         ],
         [
           1411,
-          1515.5
+          1571.5
+        ],
+        [
+          1411,
+          1573.5
         ],
         [
           1408.5,
-          1518
+          1575.4
         ],
         [
           1404.5,
-          1518
+          1574.3
         ],
         [
           1364.5,
-          1552
+          1597.7
         ],
         [
-          1358.5,
-          1556
+          1324.5,
+          1619
         ],
         [
-          1244.5,
-          1651
+          1227.5,
+          1674.2
         ],
         [
           1221.5,
-          1669
+          1676.6
         ],
         [
           1204.5,
-          1684
+          1687.1
         ],
         [
           1199.5,
-          1687
+          1688.7
         ],
         [
           1193.5,
-          1689
+          1689.1
         ],
         [
           1193,
@@ -623,63 +615,79 @@
         ],
         [
           1196,
-          1682.5
+          1683.3
         ],
         [
           1202.5,
-          1676
+          1678.5
         ],
         [
           1243.5,
-          1643
+          1656.4
         ],
         [
           1260.5,
-          1628
+          1646
         ],
         [
           1266.5,
-          1624
+          1643.6
         ],
         [
           1277.5,
-          1614
+          1636.5
         ],
         [
           1283.5,
-          1610
-        ],
-        [
-          1294.5,
-          1600
+          1634.1
         ],
         [
           1300.5,
-          1596
+          1623.6
+        ],
+        [
+          1306.5,
+          1621.2
+        ],
+        [
+          1317.5,
+          1614.1
+        ],
+        [
+          1323.5,
+          1611.7
         ],
         [
           1357.5,
-          1548
+          1591.8
         ],
         [
           1363.5,
-          1544
+          1589.4
         ],
         [
           1380.5,
-          1529
+          1578.9
         ],
         [
           1386.5,
-          1525
+          1576.5
         ],
         [
           1404,
-          1509.5
+          1565.7
         ],
         [
           1404,
           1352.5
+        ],
+        [
+          1406.5,
+          1349
+        ],
+        [
+          1409,
+          1349.5
         ]
       ]
     },
@@ -1288,39 +1296,43 @@
       "id": "kickback_trigger",
       "vertices": [
         [
-          8,
+          58.6,
           342
         ],
         [
-          24,
-          354
+          56.9,
+          362
         ],
         [
-          39,
-          371
+          55.8,
+          382
         ],
         [
-          53,
-          391
+          55.2,
+          402
         ],
         [
-          66,
-          414
+          55,
+          415.5
         ],
         [
-          77,
-          438
+          60.6,
+          435
         ],
         [
-          88,
-          462
+          67.5,
+          455
         ],
         [
-          98,
-          485
+          75,
+          475
         ],
         [
-          105,
+          82.7,
+          495
+        ],
+        [
+          87.5,
           507
         ]
       ],
@@ -1360,7 +1372,7 @@
   },
   "implementationNotes": [
     "Use polygon vertices as the single source of truth for Canvas rendering and collisions. Each polygon is an independent closed solid.",
-    "Preserve concave outlines and polygon independence. Smooth only upper_left_island, left_wall and right_wall as specifically requested; do not mirror or connect objects.",
+    "Keep wall polygons independent. Mirror left_lower_guide and right_lower_guide around the bumper_center axis; use their inner endpoints as the flipper pivots.",
     "Launcher rail polygons guide the ball physically through the opening between top_arch and right_wall. The shooter_right_rail upper curve slopes toward that opening; render and collide against the same vertices.",
     "Use uniform scaling (same factor for X/Y, including ball radius and containment segments).",
     "Circle vs segment collision with continuous detection or adequate substeps to prevent tunneling; apply only on the playable-facing boundary.",

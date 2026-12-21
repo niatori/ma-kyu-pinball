@@ -16,8 +16,14 @@ const WALL_SOURCE_HEIGHT = 2048;
 const WALL_SCALE = HEIGHT / WALL_SOURCE_HEIGHT;
 const WALL_FIELD_WIDTH = WALL_SOURCE_WIDTH * WALL_SCALE;
 const BALL_RADIUS = 30 * WALL_SCALE;
-const FLIPPER_Y = 816;
-const FLIPPER_LENGTH = 102;
+const FLIPPER_Y = 1687.5 * WALL_SCALE;
+const FLIPPER_AXIS_SOURCE_X = 768;
+const FLIPPER_PIVOT_SOURCE_X = 343;
+const FLIPPER_PIVOT_OFFSET = (FLIPPER_AXIS_SOURCE_X - FLIPPER_PIVOT_SOURCE_X) * WALL_SCALE;
+const FLIPPER_REST_ANGLE = Math.PI / 6;
+const FLIPPER_ACTIVE_ANGLE = -.55;
+const FLIPPER_END_GAP = 68;
+const FLIPPER_LENGTH = (FLIPPER_PIVOT_OFFSET - FLIPPER_END_GAP / 2) / Math.cos(FLIPPER_REST_ANGLE);
 const FLIPPER_COLLISION_RADIUS = 10.5;
 const MAX_PHYSICS_STEP = 1 / 240;
 const WALL_SOUND_COOLDOWN = .24;
@@ -34,6 +40,8 @@ const LAUNCHER_RIGHT = 798;
 const LAUNCHER_CENTER = (LAUNCHER_LEFT + LAUNCHER_RIGHT) / 2;
 const PLAYFIELD_RIGHT = WALL_FIELD_WIDTH;
 const GAME_OVER_Y = HEIGHT + BALL_RADIUS;
+const DRAIN_SENSOR_Y = HEIGHT + BALL_RADIUS;
+const DRAIN_SAFETY_Y = HEIGHT + BALL_RADIUS * 2;
 const LABELS = ["A", "B", "C"];
 const COLORS = ["#55f3ff", "#ff52da", "#b8ff65"];
 const STORAGE = "ma-kyu-pinball-v1";
@@ -280,7 +288,7 @@ function drawStaticBoard(canvas) {
 }
 
 async function loadWallGeometry() {
-  const response = await fetch("./pinball_walls.json?v=kickbacks-bonus-hole-4");
+  const response = await fetch("./pinball_walls.json?v=flippers-drain-guides-1");
   if (!response.ok) throw new Error(`Wall design request failed: ${response.status}`);
   const design = await response.json();
   if (
@@ -854,9 +862,10 @@ function drawFlipper(ctx, side, active, color) {
 }
 
 function flipperSegment(side, active) {
-  const pivotX = side === "left" ? LEFT_FLIPPER_PIVOT : RIGHT_FLIPPER_PIVOT;
-  const restAngle = side === "left" ? .35 : Math.PI - .35;
-  const activeAngle = side === "left" ? -.55 : Math.PI + .55;
+  const axisX = BUMPERS.find(object => object.id === "bumper_center")?.x || WALL_FIELD_WIDTH / 2;
+  const pivotX = axisX + (side === "left" ? -FLIPPER_PIVOT_OFFSET : FLIPPER_PIVOT_OFFSET);
+  const restAngle = side === "left" ? FLIPPER_REST_ANGLE : Math.PI - FLIPPER_REST_ANGLE;
+  const activeAngle = side === "left" ? FLIPPER_ACTIVE_ANGLE : Math.PI - FLIPPER_ACTIVE_ANGLE;
   const angle = active ? activeAngle : restAngle;
   return {
     pivotX,
@@ -972,7 +981,7 @@ function handleKeyUp(event) {
 
 function useSkill(index) {
   if (!game || game.cooldowns[index] > 0) return;
-  const activeBalls = game.balls.filter(ball => !ball.drained && ball.launched);
+  const activeBalls = game.balls.filter(ball => !ball.drained && ball.launched && !ball.inLauncher);
   if (!activeBalls.length || activeBalls.some(ball => ball.skillAnimation)) return;
   const path = strokes[index];
   if (path.length < 2) return;
@@ -1042,6 +1051,11 @@ function gameLoop(now) {
 
 function updateGame(dt) {
   game.cooldowns = game.cooldowns.map(time => Math.max(0, time - dt));
+  game.balls = game.balls.filter(ball => !ball.drained);
+  if (!game.balls.length) {
+    finishGame();
+    return;
+  }
   const previousFlippers = game.previousFlippers;
   const activeBalls = game.balls.filter(ball => !ball.drained && ball.launched);
   if (!activeBalls.length) {
@@ -1059,8 +1073,9 @@ function updateGame(dt) {
 
   game.balls.forEach(ball => {
     if (ball.drained || !ball.launched) return;
+    if (ball.inLauncher) ball.skillAnimation = null;
     activateBall(ball);
-    if (game.skillAnimation) updateSkill(dt);
+    if (game.skillAnimation && !ball.inLauncher) updateSkill(dt);
     else updateBallPhysics(dt, previousFlippers);
     ball.hitLocks = game.hitLocks;
     ball.trail = game.trail;
@@ -1069,12 +1084,12 @@ function updateGame(dt) {
   game.previousFlippers = { ...flippers };
   if (screen !== "play") return;
 
-  collideBalls();
   game.balls = game.balls.filter(ball => !ball.drained);
   if (!game.balls.length) {
     finishGame();
     return;
   }
+  collideBalls();
   if (!game.balls.some(ball => ball.id === game.leaderBallId)) {
     game.leaderBallId = game.balls[0].id;
   }
@@ -1144,7 +1159,7 @@ function updateBallPhysics(dt, previousFlippers = flippers) {
       if (collideBonusHole(ball)) return;
       if (collideDropTargets(ball)) return;
     }
-    if (!ball.inLauncher && hasClearedBottomDrain(ball)) {
+    if (hasEnteredBottomDrain(ball, previousX, previousY)) {
       ball.drained = true;
       return;
     }
@@ -1295,11 +1310,16 @@ function collideContainmentEdges(ball) {
   });
 }
 
-function hasClearedBottomDrain(ball) {
-  return wallGeometry &&
-    ball.y - ball.r > HEIGHT &&
-    ball.x > wallGeometry.drain.left + ball.r &&
-    ball.x < wallGeometry.drain.right - ball.r;
+function hasEnteredBottomDrain(ball, previousX, previousY) {
+  if (!wallGeometry || ball.inLauncher || ball.x > PLAYFIELD_RIGHT) return false;
+  if (ball.y > DRAIN_SAFETY_Y) return true;
+
+  const deltaY = ball.y - previousY;
+  if (deltaY <= 0 || previousY > DRAIN_SENSOR_Y || ball.y < DRAIN_SENSOR_Y) return false;
+  const progress = (DRAIN_SENSOR_Y - previousY) / deltaY;
+  const crossingX = previousX + (ball.x - previousX) * progress;
+  return crossingX > wallGeometry.drain.left + ball.r &&
+    crossingX < wallGeometry.drain.right - ball.r;
 }
 
 function spawnExtraBall() {
@@ -1677,11 +1697,12 @@ function updateScore() {
 
 function updateCooldownUI() {
   const skillPlaying = game.balls.some(ball => Boolean(ball.skillAnimation));
+  const hasEligibleBall = game.balls.some(ball => !ball.drained && ball.launched && !ball.inLauncher);
   game.cooldowns.forEach((time, i) => {
     const button = document.querySelector(`[data-use-skill="${i}"]`);
     const label = document.getElementById(`cooldown-${i}`);
     const bar = document.getElementById(`cooldown-bar-${i}`);
-    if (button) button.disabled = !game.ball.launched || time > 0 || skillPlaying;
+    if (button) button.disabled = !hasEligibleBall || time > 0 || skillPlaying;
     if (label) label.textContent = time > 0 ? `${time.toFixed(1)}s` : "READY";
     if (bar) bar.style.transform = `scaleX(${Math.max(0, 1 - time / [5, 10, 15][i])})`;
   });
@@ -1694,6 +1715,11 @@ function updateBallCountUI() {
 
 function updateSkill(dt) {
   const animation = game.skillAnimation, points = animation.points, ball = game.ball;
+  if (ball.inLauncher) {
+    ball.skillAnimation = null;
+    game.skillAnimation = null;
+    return;
+  }
   let distanceRemaining = animation.speed * dt;
   while (distanceRemaining > 0 && animation.index < points.length - 1) {
     const from = points[animation.index], to = points[animation.index + 1];
@@ -1704,7 +1730,7 @@ function updateSkill(dt) {
     const previousX = ball.x, previousY = ball.y;
     ball.x = from.x + (to.x - from.x) * t;
     ball.y = from.y + (to.y - from.y) * t;
-    if (hasClearedBottomDrain(ball)) {
+    if (hasEnteredBottomDrain(ball, previousX, previousY)) {
       ball.drained = true;
       ball.skillAnimation = null;
       game.skillAnimation = null;

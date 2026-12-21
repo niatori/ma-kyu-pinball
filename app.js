@@ -27,7 +27,6 @@ const LAUNCHER_LEFT = 760;
 const LAUNCHER_RIGHT = 798;
 const LAUNCHER_CENTER = (LAUNCHER_LEFT + LAUNCHER_RIGHT) / 2;
 const PLAYFIELD_RIGHT = WALL_FIELD_WIDTH;
-const LAUNCHER_EXIT_Y = 250;
 const GAME_OVER_Y = HEIGHT + BALL_RADIUS;
 const LABELS = ["A", "B", "C"];
 const COLORS = ["#55f3ff", "#ff52da", "#b8ff65"];
@@ -293,7 +292,7 @@ async function loadWallGeometry() {
   };
   const polygons = design.polygons.map(polygon => {
     if (!polygon || !polygon.closed || !polygon.solid ||
-      !["wall", "guide"].includes(polygon.kind) ||
+      !["wall", "guide", "launcher"].includes(polygon.kind) ||
       !Array.isArray(polygon.vertices) || polygon.vertices.length < 3) {
       throw new Error(`Wall design polygon is invalid: ${polygon?.id || "unknown"}`);
     }
@@ -313,10 +312,30 @@ async function loadWallGeometry() {
     left: scalePoint(design.drain.from).x,
     right: scalePoint(design.drain.to).x
   };
+  const designPolygonById = new Map(design.polygons.map(polygon => [polygon.id, polygon]));
+  const edgeYs = id => {
+    const polygon = designPolygonById.get(id);
+    if (!polygon) throw new Error(`Wall design is missing shooter entry boundary: ${id}`);
+    return polygon.vertices
+      .filter(([x]) => x === WALL_SOURCE_WIDTH)
+      .map(([, y]) => y);
+  };
+  const upperEntryYs = edgeYs("top_arch");
+  const lowerEntryYs = edgeYs("right_wall");
+  if (!upperEntryYs.length || !lowerEntryYs.length) {
+    throw new Error("Shooter entry boundaries do not reach the right screen edge.");
+  }
+  const shooterEntry = {
+    top: Math.max(...upperEntryYs) * WALL_SCALE,
+    bottom: Math.min(...lowerEntryYs) * WALL_SCALE
+  };
+  if (shooterEntry.bottom - shooterEntry.top <= BALL_RADIUS * 2) {
+    throw new Error("Shooter entry is too narrow for the ball.");
+  }
   if (drain.right - drain.left !== design.drain.width * WALL_SCALE) {
     throw new Error("Wall design drain width does not match its vertices.");
   }
-  wallGeometry = { polygons, containment, drain };
+  wallGeometry = { polygons, containment, drain, shooterEntry };
 }
 
 function signedPolygonArea(vertices) {
@@ -355,29 +374,8 @@ function drawBoard(ctx, state, showEffects = true) {
   }
   drawWallPolygons(ctx, "wall");
   ctx.fillStyle = "#09101a";
-  ctx.beginPath();
-  ctx.moveTo(LAUNCHER_LEFT, 286);
-  ctx.lineTo(LAUNCHER_LEFT, 170);
-  ctx.quadraticCurveTo(LAUNCHER_LEFT, 126, LAUNCHER_CENTER, 126);
-  ctx.quadraticCurveTo(LAUNCHER_RIGHT, 126, LAUNCHER_RIGHT, 170);
-  ctx.lineTo(LAUNCHER_RIGHT, 890);
-  ctx.lineTo(LAUNCHER_LEFT, 890);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = "#375366"; ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(LAUNCHER_LEFT, 214);
-  ctx.quadraticCurveTo(LAUNCHER_LEFT - 2, 222, PLAYFIELD_RIGHT, 232);
-  ctx.moveTo(PLAYFIELD_RIGHT, 266);
-  ctx.quadraticCurveTo(LAUNCHER_LEFT - 2, 278, LAUNCHER_LEFT, 286);
-  ctx.moveTo(LAUNCHER_RIGHT, 170);
-  ctx.quadraticCurveTo(LAUNCHER_RIGHT, 126, LAUNCHER_CENTER, 126);
-  ctx.quadraticCurveTo(LAUNCHER_LEFT, 126, LAUNCHER_LEFT, 170);
-  ctx.lineTo(LAUNCHER_LEFT, 214);
-  ctx.moveTo(LAUNCHER_LEFT, 286); ctx.lineTo(LAUNCHER_LEFT, 890);
-  ctx.lineTo(LAUNCHER_RIGHT, 890);
-  ctx.lineTo(LAUNCHER_RIGHT, 170);
-  ctx.stroke();
+  ctx.fillRect(LAUNCHER_LEFT, 95, LAUNCHER_RIGHT - LAUNCHER_LEFT, 795);
+  drawWallPolygons(ctx, "launcher");
   ctx.fillStyle = "rgba(255,255,255,.45)"; ctx.font = "8px sans-serif"; ctx.fillText("SHOOTER", LAUNCHER_LEFT + 2, 187);
   ctx.strokeStyle = "#718a96"; ctx.lineWidth = 3;
   ctx.beginPath(); ctx.moveTo(LAUNCHER_LEFT + 4, 850); ctx.lineTo(LAUNCHER_RIGHT - 4, 850); ctx.stroke();
@@ -656,7 +654,7 @@ function launchBall() {
 function launchBallFromShooter(ball) {
   ball.x = LAUNCHER_CENTER;
   ball.y = 820;
-  ball.vx = -14;
+  ball.vx = 0;
   ball.vy = -MAX_BALL_SPEED;
   ball.launched = true;
   ball.inLauncher = true;
@@ -820,7 +818,7 @@ function updateBallPhysics(dt, previousFlippers = flippers) {
     const progressStart = index / substepCount;
     const progressEnd = (index + 1) / substepCount;
     tickWallSoundCooldowns(ball, step);
-    ball.vy += (ball.inLauncher ? 380 : 600) * step;
+    ball.vy += (ball.inLauncher ? 160 : 600) * step;
     ball.x += ball.vx * step;
     ball.y += ball.vy * step;
     ball.vx *= Math.pow(.997, step * 60);
@@ -828,18 +826,13 @@ function updateBallPhysics(dt, previousFlippers = flippers) {
     limitBallSpeed(ball);
 
     if (ball.inLauncher) {
-      ball.x = LAUNCHER_CENTER;
-      if (ball.y <= LAUNCHER_EXIT_Y && ball.vy < 0) {
+      collideWallPolygons(ball, "launcher");
+      collideContainmentEdges(ball);
+      if (ball.x <= PLAYFIELD_RIGHT - ball.r && isLauncherEntryOpen(ball)) {
         ball.inLauncher = false;
-        ball.x = PLAYFIELD_RIGHT - ball.r * 3;
-        ball.y = LAUNCHER_EXIT_Y;
-        ball.vx = -220;
-        ball.vy = -Math.abs(ball.vy) * .8;
-        game.trail = [];
       }
-    } else {
-      collideTableWalls(ball);
     }
+    if (!ball.inLauncher) collideTableWalls(ball);
 
     if (!ball.inLauncher) {
       collideBumpers();
@@ -954,9 +947,28 @@ function collideWallPolygon(ball, polygon) {
   return true;
 }
 
+function isLauncherEntryOpen(ball) {
+  return wallGeometry &&
+    ball.y - ball.r >= wallGeometry.shooterEntry.top &&
+    ball.y + ball.r <= wallGeometry.shooterEntry.bottom;
+}
+
 function collideContainmentEdges(ball) {
   if (!wallGeometry) return;
   wallGeometry.containment.forEach(segment => {
+    if (segment.id === "right_screen_edge" && ball.inLauncher) {
+      if (isLauncherEntryOpen(ball)) return;
+      const distance = ball.x - segment.from.x;
+      if (distance < ball.r) {
+        ball.x = segment.from.x + ball.r + .01;
+        if (ball.vx < 0) {
+          const impactSpeed = -ball.vx;
+          ball.vx = impactSpeed * .84;
+          playWallImpact(ball, segment.id, impactSpeed);
+        }
+      }
+      return;
+    }
     const dx = segment.to.x - segment.from.x, dy = segment.to.y - segment.from.y;
     const length = Math.hypot(dx, dy);
     let nx = -dy / length, ny = dx / length;

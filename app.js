@@ -879,6 +879,7 @@ function startGame() {
     previousFlippers: { ...flippers }, running: true
   };
   screen = "play";
+  startAmbient();
   renderPlay();
 }
 

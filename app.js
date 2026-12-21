@@ -11,14 +11,14 @@ const MAX_BALL_SPEED = 760;
 const MAX_ADDED_BALLS = 30;
 const BALL_SPAWN_INTERVAL = 10;
 const BALL_RADIUS = 12;
-const FLIPPER_Y = 850;
-const FLIPPER_LENGTH = 126;
-const FLIPPER_COLLISION_RADIUS = 11;
+const FLIPPER_Y = 816;
+const FLIPPER_LENGTH = 102;
+const FLIPPER_COLLISION_RADIUS = 10.5;
 const MAX_PHYSICS_STEP = 1 / 240;
 const WALL_SOUND_COOLDOWN = .24;
 const MIN_WALL_IMPACT_SPEED = 140;
-const LEFT_FLIPPER_PIVOT = 250;
-const RIGHT_FLIPPER_PIVOT = 550;
+const LEFT_FLIPPER_PIVOT = 270;
+const RIGHT_FLIPPER_PIVOT = 530;
 const LAUNCHER_LEFT = 758;
 const LAUNCHER_RIGHT = 798;
 const LAUNCHER_CENTER = (LAUNCHER_LEFT + LAUNCHER_RIGHT) / 2;
@@ -378,8 +378,9 @@ function drawBoard(ctx, state, showEffects = true) {
     points.forEach((point, index) => index ? ctx.lineTo(point.x, point.y) : ctx.moveTo(point.x, point.y));
     ctx.stroke();
   });
-  drawFlipper(ctx, "left", state && flippers.left, "#ff3b4e");
-  drawFlipper(ctx, "right", state && flippers.right, "#ff3b4e");
+  drawOutHole(ctx);
+  drawFlipper(ctx, "left", state && flippers.left, "#55f3ff");
+  drawFlipper(ctx, "right", state && flippers.right, "#ff52da");
   ctx.strokeStyle = "#52677b"; ctx.lineWidth = 4;
   ctx.beginPath(); ctx.moveTo(58, 760); ctx.lineTo(250, 850); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(550, 850); ctx.lineTo(738, 760); ctx.stroke();
@@ -554,8 +555,8 @@ function drawFlipper(ctx, side, active, color) {
 
 function flipperSegment(side, active) {
   const pivotX = side === "left" ? LEFT_FLIPPER_PIVOT : RIGHT_FLIPPER_PIVOT;
-  const restAngle = side === "left" ? -.9 : Math.PI + .9;
-  const activeAngle = side === "left" ? -.18 : Math.PI + .18;
+  const restAngle = side === "left" ? .35 : Math.PI - .35;
+  const activeAngle = side === "left" ? -.55 : Math.PI + .55;
   const angle = active ? activeAngle : restAngle;
   return {
     pivotX,
@@ -824,10 +825,8 @@ function updateBallPhysics(dt, previousFlippers = flippers) {
         ball.vy = -Math.abs(ball.vy) * .8;
         game.trail = [];
       }
-    } else if (ball.y >= GAME_OVER_Y && ball.x >= 360 && ball.x <= 440) {
-      ball.drained = true;
-      return;
     } else {
+      if (collideOutHole()) return;
       collideTableWalls(ball);
     }
 
@@ -995,6 +994,7 @@ const DROP_TARGETS = [0, 1, 2, 3, 4].map(index => ({
   x: 252 + index * 69, y: 252, w: 62, h: 64
 }));
 const HOLE = { x: 688, y: 300, r: 22 };
+const OUT_HOLE = { x: 400, y: 895, rx: 42, ry: 24 };
 const KICKBACKS = [
   { x: 57, y: 706, w: 28, h: 20 },
   { x: 704, y: 706, w: 28, h: 20 }
@@ -1049,6 +1049,30 @@ function drawHole(ctx, x, y, radius) {
   ctx.strokeStyle = "#ff7d31"; ctx.lineWidth = 3; ctx.shadowColor = "#ff6928"; ctx.shadowBlur = 14; ctx.stroke();
   ctx.beginPath(); ctx.arc(x, y, radius - 4, 0, Math.PI * 2);
   ctx.fillStyle = gradient; ctx.fill(); ctx.shadowBlur = 0;
+}
+
+function drawOutHole(ctx) {
+  const { x, y, rx, ry } = OUT_HOLE;
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(x, y, rx + 7, ry + 6, 0, 0, Math.PI * 2);
+  ctx.fillStyle = "#263b49";
+  ctx.strokeStyle = "#7895a5";
+  ctx.lineWidth = 3;
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+  const gradient = ctx.createRadialGradient(x, y - 4, 2, x, y, rx);
+  gradient.addColorStop(0, "#020408");
+  gradient.addColorStop(1, "#101820");
+  ctx.fillStyle = gradient;
+  ctx.fill();
+  ctx.fillStyle = "#9aabb5";
+  ctx.font = "bold 9px sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("OUT HOLE", x, y + 3);
+  ctx.restore();
 }
 
 function drawSlingshot(ctx, points) {
@@ -1177,6 +1201,17 @@ function collideHole() {
   ball.drained = true;
   sound(880, .22, "sine", .05);
   spawnReplacementBall();
+}
+
+function collideOutHole() {
+  const ball = game.ball;
+  const normalizedX = (ball.x - OUT_HOLE.x) / (OUT_HOLE.rx + ball.r);
+  const normalizedY = (ball.y - OUT_HOLE.y) / (OUT_HOLE.ry + ball.r);
+  if (normalizedX * normalizedX + normalizedY * normalizedY >= 1) return false;
+  ball.drained = true;
+  createImpactEffect(OUT_HOLE.x, OUT_HOLE.y, "#7895a5");
+  sound(120, .24, "sine", .035);
+  return true;
 }
 
 function collideKickbacks() {
@@ -1479,6 +1514,7 @@ function updateSkill(dt) {
 
 function checkSkillHits() {
   const ball = game.ball;
+  if (collideOutHole()) return;
   for (let index = 0; index < DROP_TARGETS.length; index++) {
     const target = DROP_TARGETS[index];
     if (!game.dropTargets[index]) continue;

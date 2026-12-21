@@ -11,20 +11,19 @@ const MAX_BALL_SPEED = 760;
 const MAX_ADDED_BALLS = 30;
 const BALL_SPAWN_INTERVAL = 10;
 const BALL_RADIUS = 12;
-const FLIPPER_Y = 816;
-const FLIPPER_LENGTH = 102;
-const FLIPPER_COLLISION_RADIUS = 10.5;
+const FLIPPER_Y = 850;
+const FLIPPER_LENGTH = 126;
+const FLIPPER_COLLISION_RADIUS = 11;
 const MAX_PHYSICS_STEP = 1 / 240;
 const WALL_SOUND_COOLDOWN = .24;
 const MIN_WALL_IMPACT_SPEED = 140;
-const LEFT_FLIPPER_PIVOT = 270;
-const RIGHT_FLIPPER_PIVOT = 530;
-const LAUNCHER_LEFT = 632;
-const LAUNCHER_RIGHT = 704;
+const LEFT_FLIPPER_PIVOT = 250;
+const RIGHT_FLIPPER_PIVOT = 550;
+const LAUNCHER_LEFT = 758;
+const LAUNCHER_RIGHT = 798;
 const LAUNCHER_CENTER = (LAUNCHER_LEFT + LAUNCHER_RIGHT) / 2;
-const PLAYFIELD_RIGHT = LAUNCHER_LEFT;
-const LOWER_GUARD_END = PLAYFIELD_RIGHT - 10;
-const GAME_OVER_Y = 890;
+const PLAYFIELD_RIGHT = 730;
+const GAME_OVER_Y = 960;
 const RETURN_GUIDES = ["left", "right"].map(createReturnGuide);
 const LABELS = ["A", "B", "C"];
 const COLORS = ["#55f3ff", "#ff52da", "#b8ff65"];
@@ -51,11 +50,11 @@ function createReturnGuide(side) {
   const points = [];
   const curves = side === "left"
     ? [
-      [[82, 692], [117, 731], [178, 758]],
-      [[178, 758], [220, 790], [270, 816]]
+      [[68, 680], [70, 735], [82, 765]],
+      [[82, 765], [150, 824], [250, 850]]
     ]
     : [
-      [[178, 758], [220, 790], [270, 816]]
+      [[82, 765], [150, 824], [250, 850]]
     ];
   curves.forEach(([start, control, end]) => {
     for (let step = points.length ? 1 : 0; step <= 12; step++) {
@@ -119,8 +118,8 @@ function renderSetup() {
         <div class="intro-copy">
           <div class="eyebrow"><span>01</span> DRAW YOUR MAGIC</div>
           <h1>描いた軌跡が、<br><em>魔球</em>になる。</h1>
-          <p>３つの軌跡を描いて、ネオンピンボールに挑もう。スキル中はボールが線の通りに駆け抜け、ぶつかったターゲットの得点もそのまま獲得。</p>
-          <div class="feature-list"><span>✦ 一筆書きスキルを登録</span><span>✦ バンパーでスコアアップ</span><span>✦ ハイスコアを保存</span></div>
+          <p>３つの軌跡を描いて、ネオンピンボールに挑もう。３つのバンパー、番号ターゲット、ドロップターゲットやホールを使い分けて高得点を狙おう。</p>
+          <div class="feature-list"><span>✦ 一筆書きスキルを登録</span><span>✦ ターゲットを揃えてボーナス</span><span>✦ ハイスコアを保存</span></div>
         </div>
         <div class="setup-board-wrap"><canvas id="setup-board" width="${WIDTH}" height="${HEIGHT}" aria-label="ネオンピンボール台のプレビュー"></canvas><div class="board-caption">PINBALL TABLE <span>NO. 07</span></div></div>
       </section>
@@ -212,15 +211,21 @@ function paintStroke() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.save();
   ctx.beginPath();
-  ctx.moveTo(48, 18);
-  ctx.lineTo(352, 18);
-  ctx.quadraticCurveTo(382, 18, 384, 48);
-  ctx.lineTo(394, 470);
-  ctx.quadraticCurveTo(395, 490, 375, 490);
-  ctx.lineTo(25, 490);
-  ctx.quadraticCurveTo(5, 490, 6, 470);
-  ctx.lineTo(16, 48);
-  ctx.quadraticCurveTo(18, 18, 48, 18);
+  ctx.moveTo(41, 27);
+  ctx.quadraticCurveTo(200, 9, 345, 27);
+  ctx.quadraticCurveTo(365, 29, 368, 55);
+  ctx.lineTo(368, 257);
+  ctx.quadraticCurveTo(368, 270, 357, 274);
+  ctx.lineTo(330, 287);
+  ctx.lineTo(368, 310);
+  ctx.lineTo(368, 379);
+  ctx.lineTo(200, 492);
+  ctx.lineTo(27, 379);
+  ctx.lineTo(27, 239);
+  ctx.lineTo(11, 185);
+  ctx.quadraticCurveTo(3, 150, 11, 112);
+  ctx.lineTo(0, 71);
+  ctx.quadraticCurveTo(0, 41, 41, 27);
   ctx.closePath();
   ctx.clip();
   ctx.fillStyle = "#101b28";
@@ -247,15 +252,21 @@ function paintStroke() {
   ctx.restore();
   const frame = ctx;
   frame.beginPath();
-  frame.moveTo(48, 18);
-  frame.lineTo(352, 18);
-  frame.quadraticCurveTo(382, 18, 384, 48);
-  frame.lineTo(394, 470);
-  frame.quadraticCurveTo(395, 490, 375, 490);
-  frame.lineTo(25, 490);
-  frame.quadraticCurveTo(5, 490, 6, 470);
-  frame.lineTo(16, 48);
-  frame.quadraticCurveTo(18, 18, 48, 18);
+  frame.moveTo(41, 27);
+  frame.quadraticCurveTo(200, 9, 345, 27);
+  frame.quadraticCurveTo(365, 29, 368, 55);
+  frame.lineTo(368, 257);
+  frame.quadraticCurveTo(368, 270, 357, 274);
+  frame.lineTo(330, 287);
+  frame.lineTo(368, 310);
+  frame.lineTo(368, 379);
+  frame.lineTo(200, 492);
+  frame.lineTo(27, 379);
+  frame.lineTo(27, 239);
+  frame.lineTo(11, 185);
+  frame.quadraticCurveTo(3, 150, 11, 112);
+  frame.lineTo(0, 71);
+  frame.quadraticCurveTo(0, 41, 41, 27);
   frame.closePath();
   frame.strokeStyle = COLORS[activeStroke];
   frame.lineWidth = 3;
@@ -294,59 +305,72 @@ function drawBoard(ctx, state, showEffects = true) {
   ctx.fillStyle = bg; ctx.fillRect(0, 0, WIDTH, HEIGHT);
   ctx.save();
   ctx.beginPath();
-  ctx.moveTo(108, 48);
-  ctx.lineTo(684, 48);
-  ctx.quadraticCurveTo(708, 48, 710, 72);
-  ctx.lineTo(750, 880);
-  ctx.quadraticCurveTo(752, 902, 730, 902);
-  ctx.lineTo(50, 902);
-  ctx.quadraticCurveTo(48, 902, 50, 880);
-  ctx.lineTo(90, 72);
-  ctx.quadraticCurveTo(92, 48, 108, 48);
+  ctx.moveTo(82, 54);
+  ctx.quadraticCurveTo(400, 18, 690, 54);
+  ctx.quadraticCurveTo(730, 58, 736, 110);
+  ctx.lineTo(736, 514);
+  ctx.quadraticCurveTo(736, 540, 715, 548);
+  ctx.lineTo(660, 575);
+  ctx.lineTo(736, 620);
+  ctx.lineTo(736, 758);
+  ctx.lineTo(400, 984);
+  ctx.lineTo(54, 758);
+  ctx.lineTo(54, 478);
+  ctx.lineTo(22, 370);
+  ctx.quadraticCurveTo(6, 300, 22, 225);
+  ctx.lineTo(0, 142);
+  ctx.quadraticCurveTo(0, 82, 82, 54);
   ctx.closePath();
-  ctx.fillStyle = "#101b28"; ctx.fill();
+  const tableGradient = ctx.createLinearGradient(80, 60, 700, 950);
+  tableGradient.addColorStop(0, "#152333");
+  tableGradient.addColorStop(.58, "#101b28");
+  tableGradient.addColorStop(1, "#0b141f");
+  ctx.fillStyle = tableGradient; ctx.fill();
   ctx.strokeStyle = "#55f3ff"; ctx.lineWidth = 5; ctx.shadowColor = "#27dfff"; ctx.shadowBlur = 22; ctx.stroke(); ctx.shadowBlur = 0;
   ctx.strokeStyle = "rgba(85,243,255,.14)"; ctx.lineWidth = 1;
   for (let i = 1; i < 10; i++) {
-    const y = 70 + i * 82, inset = (y - 48) * .05;
-    ctx.beginPath(); ctx.moveTo(92 + inset, y); ctx.lineTo(PLAYFIELD_RIGHT - 12, y); ctx.stroke();
+    const y = 100 + i * 78;
+    ctx.beginPath(); ctx.moveTo(66, y); ctx.lineTo(PLAYFIELD_RIGHT - 18, y); ctx.stroke();
   }
   ctx.fillStyle = "#09101a";
   ctx.beginPath();
-  ctx.moveTo(LAUNCHER_LEFT, 116);
-  ctx.quadraticCurveTo(LAUNCHER_LEFT, 68, LAUNCHER_CENTER, 62);
-  ctx.quadraticCurveTo(LAUNCHER_RIGHT, 68, LAUNCHER_RIGHT, 116);
-  ctx.lineTo(LAUNCHER_RIGHT, 838);
-  ctx.lineTo(LAUNCHER_LEFT, 838);
+  ctx.moveTo(LAUNCHER_LEFT, 170);
+  ctx.quadraticCurveTo(LAUNCHER_LEFT, 130, LAUNCHER_CENTER, 126);
+  ctx.quadraticCurveTo(LAUNCHER_RIGHT, 130, LAUNCHER_RIGHT, 170);
+  ctx.lineTo(LAUNCHER_RIGHT, 860);
+  ctx.lineTo(LAUNCHER_LEFT, 860);
   ctx.closePath();
   ctx.fill();
   ctx.strokeStyle = "#375366"; ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.moveTo(LAUNCHER_LEFT, 116);
-  ctx.quadraticCurveTo(LAUNCHER_LEFT, 68, LAUNCHER_CENTER, 62);
-  ctx.quadraticCurveTo(LAUNCHER_RIGHT, 68, LAUNCHER_RIGHT, 116);
-  ctx.lineTo(LAUNCHER_RIGHT, 838);
-  ctx.moveTo(LAUNCHER_LEFT, 838); ctx.lineTo(LAUNCHER_LEFT, 116);
+  ctx.moveTo(LAUNCHER_LEFT, 170);
+  ctx.quadraticCurveTo(LAUNCHER_LEFT, 130, LAUNCHER_CENTER, 126);
+  ctx.quadraticCurveTo(LAUNCHER_RIGHT, 130, LAUNCHER_RIGHT, 170);
+  ctx.lineTo(LAUNCHER_RIGHT, 860);
+  ctx.moveTo(LAUNCHER_LEFT, 860); ctx.lineTo(LAUNCHER_LEFT, 170);
   ctx.stroke();
-  ctx.fillStyle = "rgba(255,255,255,.45)"; ctx.font = "12px sans-serif"; ctx.fillText("LAUNCH", LAUNCHER_LEFT + 9, 125);
+  ctx.fillStyle = "rgba(255,255,255,.45)"; ctx.font = "8px sans-serif"; ctx.fillText("SHOOTER", LAUNCHER_LEFT + 2, 184);
   ctx.strokeStyle = "#718a96"; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.moveTo(LAUNCHER_LEFT + 13, 838); ctx.lineTo(LAUNCHER_RIGHT - 13, 838); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(LAUNCHER_LEFT + 4, 860); ctx.lineTo(LAUNCHER_RIGHT - 4, 860); ctx.stroke();
   ctx.strokeStyle = "#52677b"; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(LAUNCHER_CENTER, 842);
-  for (let i = 0; i < 6; i++) ctx.lineTo(i % 2 ? LAUNCHER_CENTER - 7 : LAUNCHER_CENTER + 7, 848 + i * 5);
-  ctx.lineTo(LAUNCHER_CENTER, 880); ctx.stroke();
-  ctx.fillStyle = "#263b49"; ctx.fillRect(LAUNCHER_LEFT + 9, 881, LAUNCHER_RIGHT - LAUNCHER_LEFT - 18, 12);
-  ctx.strokeStyle = "#55f3ff"; ctx.lineWidth = 2; ctx.strokeRect(LAUNCHER_LEFT + 9, 881, LAUNCHER_RIGHT - LAUNCHER_LEFT - 18, 12);
-  bumper(ctx, 275, 260, 42, "#55f3ff", "10");
-  bumper(ctx, 425, 218, 48, "#ff52da", "20");
-  bumper(ctx, 545, 310, 38, "#b8ff65", "10");
-  bumper(ctx, 375, 390, 36, "#ffb84e", "15");
-  target(ctx, 190, 450, "50", "#ff52da");
-  target(ctx, 310, 490, "30", "#55f3ff");
-  target(ctx, 475, 470, "50", "#b8ff65");
-  target(ctx, 570, 540, "30", "#ffb84e");
+  for (let i = 0; i < 6; i++) ctx.lineTo(i % 2 ? LAUNCHER_CENTER - 5 : LAUNCHER_CENTER + 5, 848 + i * 3);
+  ctx.lineTo(LAUNCHER_CENTER, 870); ctx.stroke();
+  ctx.fillStyle = "#263b49"; ctx.fillRect(LAUNCHER_LEFT + 4, 872, LAUNCHER_RIGHT - LAUNCHER_LEFT - 8, 10);
+  ctx.strokeStyle = "#55f3ff"; ctx.lineWidth = 2; ctx.strokeRect(LAUNCHER_LEFT + 4, 872, LAUNCHER_RIGHT - LAUNCHER_LEFT - 8, 10);
+  BUMPERS.forEach((item, index) => bumper(ctx, item.x, item.y, item.r - 6, item.color, `${item.score}`));
+  DROP_TARGETS.forEach((item, index) => drawDropTarget(ctx, item, state?.dropTargets[index] ?? true));
+  NUMBER_TARGETS.forEach((item, index) => drawNumberTarget(ctx, item, index + 1, state?.numberTargets[index] ?? false));
+  drawHole(ctx, HOLE.x, HOLE.y, HOLE.r);
+  SLINGSHOTS.forEach(item => drawSlingshot(ctx, item));
+  drawKickbacks(ctx, state?.kickbacks ?? [false, false]);
+  ctx.strokeStyle = "rgba(85,243,255,.8)"; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(64, 266); ctx.quadraticCurveTo(34, 215, 54, 158); ctx.stroke();
+  ctx.shadowColor = "#55f3ff"; ctx.shadowBlur = 13; ctx.stroke(); ctx.shadowBlur = 0;
   for (let i = 0; i < 3; i++) {
-    ctx.beginPath(); ctx.arc(215 + i * 180, 130, 11, 0, Math.PI * 2); ctx.fillStyle = i === 1 ? "#ff52da" : "#55f3ff"; ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 13; ctx.fill(); ctx.shadowBlur = 0;
+    const item = BUMPERS[i];
+    ctx.beginPath(); ctx.arc(item.x, item.y, item.r + 10, 0, Math.PI * 2);
+    ctx.strokeStyle = `${item.color}55`; ctx.lineWidth = 2; ctx.stroke();
   }
   ctx.strokeStyle = "#395064"; ctx.lineWidth = 6; ctx.lineCap = "round";
   RETURN_GUIDES.forEach(points => {
@@ -354,15 +378,13 @@ function drawBoard(ctx, state, showEffects = true) {
     points.forEach((point, index) => index ? ctx.lineTo(point.x, point.y) : ctx.moveTo(point.x, point.y));
     ctx.stroke();
   });
-  drawFlipper(ctx, "left", state && flippers.left, "#55f3ff");
-  drawFlipper(ctx, "right", state && flippers.right, "#ff52da");
+  drawFlipper(ctx, "left", state && flippers.left, "#ff3b4e");
+  drawFlipper(ctx, "right", state && flippers.right, "#ff3b4e");
   ctx.strokeStyle = "#52677b"; ctx.lineWidth = 4;
-  ctx.beginPath(); ctx.moveTo(70, 862); ctx.lineTo(370, 862); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(430, 862); ctx.lineTo(LOWER_GUARD_END, 862); ctx.stroke();
-  ctx.strokeStyle = "#7895a5"; ctx.lineWidth = 4;
-  ctx.beginPath(); ctx.moveTo(PLAYFIELD_RIGHT, 145); ctx.lineTo(PLAYFIELD_RIGHT, 890); ctx.stroke();
-  ctx.strokeStyle = "#52677b"; ctx.lineWidth = 4;
-  ctx.beginPath(); ctx.moveTo(50, 902); ctx.lineTo(730, 902); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(58, 760); ctx.lineTo(250, 850); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(550, 850); ctx.lineTo(738, 760); ctx.stroke();
+  ctx.strokeStyle = "#ff3b4e"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(312, 770); ctx.lineTo(488, 770); ctx.stroke();
   if (state) {
     const balls = state.balls?.length ? state.balls : [state.ball];
     const now = performance.now();
@@ -532,8 +554,8 @@ function drawFlipper(ctx, side, active, color) {
 
 function flipperSegment(side, active) {
   const pivotX = side === "left" ? LEFT_FLIPPER_PIVOT : RIGHT_FLIPPER_PIVOT;
-  const restAngle = side === "left" ? .35 : Math.PI - .35;
-  const activeAngle = side === "left" ? -.55 : Math.PI + .55;
+  const restAngle = side === "left" ? -.9 : Math.PI + .9;
+  const activeAngle = side === "left" ? -.18 : Math.PI + .18;
   const angle = active ? activeAngle : restAngle;
   return {
     pivotX,
@@ -551,6 +573,9 @@ function startGame() {
   game = {
     score: 0, ball: firstBall, balls: [firstBall], addedBalls: 0, timeToNextBall: BALL_SPAWN_INTERVAL,
     effects: [], skillEffects: [], trail: firstBall.trail, tableFlash: null, leaderBallId: firstBall.id,
+    dropTargets: Array(DROP_TARGETS.length).fill(true),
+    numberTargets: Array(NUMBER_TARGETS.length).fill(false),
+    kickbacks: Array(KICKBACKS.length).fill(false),
     cooldowns: [0, 0, 0], skillAnimation: null, hitLocks: new Set(), previousFlippers: { ...flippers }, running: true
   };
   screen = "play";
@@ -561,7 +586,7 @@ function createBall(x, y, vx, vy, launched = true, inLauncher = false) {
   return {
     id: nextBallId++, skillHeading: Math.random() * Math.PI * 2,
     x, y, vx, vy, r: BALL_RADIUS, launched, inLauncher, drained: false,
-    hitLocks: new Set(), trail: [], skillAnimation: null, wallSoundCooldowns: {}
+    hitLocks: new Set(), trail: [], skillAnimation: null, wallSoundCooldowns: {}, inKickbackTrigger: false
   };
 }
 
@@ -576,7 +601,7 @@ function renderPlay() {
           <div class="controls"><div class="flipper-controls"><button class="flip-control" data-flipper="left"><span>◀</span> LEFT <kbd>←</kbd></button><button class="flip-control" data-flipper="right">RIGHT <kbd>→</kbd><span>▶</span></button></div><div class="mobile-hint">フリッパーをタップしてボールを弾こう</div></div>
           <div class="skill-dock">${LABELS.map((label, i) => `<button class="skill-button" data-use-skill="${i}" style="--skill:${COLORS[i]}" disabled><span class="skill-label">${label}</span><span class="skill-name">SKILL ${label}</span><span class="skill-cooldown" id="cooldown-${i}">READY</span><i class="cooldown-bar" id="cooldown-bar-${i}"></i></button>`).join("")}</div>
         </section>
-        <aside class="side-panel"><div class="panel-top"><span class="eyebrow"><span>✦</span> TABLE STATUS</span><span class="live-pill">● ACTIVE</span></div><div class="side-score"><small>RUN SCORE</small><b id="side-score">${game.score.toLocaleString()}</b><span>PTS</span></div><div class="side-divider"></div><h3>魔球スキル</h3><div class="side-skills">${LABELS.map((label, i) => `<div class="side-skill"><span style="color:${COLORS[i]}">${label}</span><div><b>スキル ${label}</b><small>CT ${[5, 10, 15][i]} SEC</small></div><div class="mini-path" id="mini-path-${i}"></div></div>`).join("")}</div><div class="score-note"><span>✧</span><p>スキルは発射済みの全ボールに同時発動。先頭球は描いた向き、他の球はランダムな向きで移動します。</p></div><button class="quit-button" data-action="end-game">ゲームを終了する <span>↗</span></button></aside>
+        <aside class="side-panel"><div class="panel-top"><span class="eyebrow"><span>✦</span> TABLE STATUS</span><span class="live-pill">● ACTIVE</span></div><div class="side-score"><small>RUN SCORE</small><b id="side-score">${game.score.toLocaleString()}</b><span>PTS</span></div><div class="side-divider"></div><h3>魔球スキル</h3><div class="side-skills">${LABELS.map((label, i) => `<div class="side-skill"><span style="color:${COLORS[i]}">${label}</span><div><b>スキル ${label}</b><small>CT ${[5, 10, 15][i]} SEC</small></div><div class="mini-path" id="mini-path-${i}"></div></div>`).join("")}</div><div class="score-note"><span>✧</span><p>スキルは発射済みの全ボールに同時発動。先頭球は描いた向き、他の球はランダムな向きで移動。番号ターゲット全点灯で+500、ドロップ全閉鎖で+800。</p></div><button class="quit-button" data-action="end-game">ゲームを終了する <span>↗</span></button></aside>
       </div>
       <footer class="footer"><span>魔球ピンボール <i>©</i> ARCADE</span><span>FLIPPERS: ← → / SPACE TO LAUNCH</span></footer>
     </main>`;
@@ -793,17 +818,27 @@ function updateBallPhysics(dt, previousFlippers = flippers) {
       ball.x = LAUNCHER_CENTER;
       if (ball.y <= 145 && ball.vy < 0) {
         ball.inLauncher = false;
-        ball.x = PLAYFIELD_RIGHT + ball.r * 2;
+        ball.x = PLAYFIELD_RIGHT - ball.r * 2;
         ball.y = 145;
-        ball.vx = -180;
+        ball.vx = -220;
         ball.vy = -Math.abs(ball.vy) * .8;
         game.trail = [];
       }
+    } else if (ball.y >= GAME_OVER_Y && ball.x >= 360 && ball.x <= 440) {
+      ball.drained = true;
+      return;
     } else {
       collideTableWalls(ball);
     }
 
     if (!ball.inLauncher) {
+      updateKickbackTrigger(ball);
+      collideDropTargets();
+      if (ball.drained) return;
+      collideHole();
+      if (ball.drained) return;
+      collideKickbacks();
+      collideSlingshots();
       collideBumpers();
       collideTargets();
       collideReturnGuides();
@@ -837,31 +872,54 @@ function playWallImpact(ball, surface, impactSpeed) {
 }
 
 function collideTableWalls(ball) {
-  const sideFactor = Math.max(0, Math.min(1, (ball.y - 48) / 852));
-  const wallSlope = -42 / 852;
-  const rightWallSlope = 42 / 852;
-  const leftWall = 92 - 42 * sideFactor;
-  const rightWall = 708 + 42 * sideFactor;
-  if (ball.x < leftWall + ball.r) {
-    const nx = 1 / Math.hypot(1, wallSlope);
-    const ny = -wallSlope * nx;
-    const normalSpeed = ball.vx * nx + ball.vy * ny;
+  const lowerRailStart = 760;
+  const railSlope = 1.7;
+  const leftWall = ball.y < 380 ? 18 + ball.y * .07 : 54;
+  const rightWall = PLAYFIELD_RIGHT + 6;
+  if (ball.y < lowerRailStart && ball.x < leftWall + ball.r) {
     ball.x = leftWall + ball.r;
-    if (normalSpeed < 0) {
-      ball.vx -= 1.84 * normalSpeed * nx;
-      ball.vy -= 1.84 * normalSpeed * ny;
-      playWallImpact(ball, "left-wall", -normalSpeed);
+    if (ball.vx < 0) {
+      const impactSpeed = -ball.vx;
+      ball.vx = impactSpeed * .84;
+      playWallImpact(ball, "left-wall", impactSpeed);
+    }
+  } else if (ball.y >= lowerRailStart) {
+    const boundary = 58 + (ball.y - lowerRailStart) * 1.7;
+    const nx = 1 / Math.hypot(1, railSlope);
+    const ny = -railSlope * nx;
+    const distance = (ball.x - boundary) * nx;
+    if (distance < ball.r) {
+      ball.x += (ball.r - distance) * nx;
+      ball.y += (ball.r - distance) * ny;
+      const normalSpeed = ball.vx * nx + ball.vy * ny;
+      if (normalSpeed < 0) {
+        ball.vx -= 1.84 * normalSpeed * nx;
+        ball.vy -= 1.84 * normalSpeed * ny;
+        playWallImpact(ball, "left-lower-rail", -normalSpeed);
+      }
     }
   }
-  if (ball.x > rightWall - ball.r) {
-    const nx = -1 / Math.hypot(1, rightWallSlope);
-    const ny = rightWallSlope / Math.hypot(1, rightWallSlope);
-    const normalSpeed = ball.vx * nx + ball.vy * ny;
+  if (ball.y < lowerRailStart && ball.x > rightWall - ball.r) {
     ball.x = rightWall - ball.r;
-    if (normalSpeed < 0) {
-      ball.vx -= 1.84 * normalSpeed * nx;
-      ball.vy -= 1.84 * normalSpeed * ny;
-      playWallImpact(ball, "right-wall", -normalSpeed);
+    if (ball.vx > 0) {
+      const impactSpeed = ball.vx;
+      ball.vx = -impactSpeed * .84;
+      playWallImpact(ball, "right-wall", impactSpeed);
+    }
+  } else if (ball.y >= lowerRailStart) {
+    const boundary = rightWall - (ball.y - lowerRailStart) * 1.7;
+    const nx = -1 / Math.hypot(1, railSlope);
+    const ny = -railSlope / Math.hypot(1, railSlope);
+    const distance = (ball.x - boundary) * nx;
+    if (distance < ball.r) {
+      ball.x += (ball.r - distance) * nx;
+      ball.y += (ball.r - distance) * ny;
+      const normalSpeed = ball.vx * nx + ball.vy * ny;
+      if (normalSpeed < 0) {
+        ball.vx -= 1.84 * normalSpeed * nx;
+        ball.vy -= 1.84 * normalSpeed * ny;
+        playWallImpact(ball, "right-lower-rail", -normalSpeed);
+      }
     }
   }
   if (ball.y < 62) {
@@ -872,14 +930,6 @@ function collideTableWalls(ball) {
       playWallImpact(ball, "top-wall", impactSpeed);
     }
   }
-  if (ball.x > PLAYFIELD_RIGHT - ball.r && ball.y > 150 && ball.y < GAME_OVER_Y) {
-    ball.x = PLAYFIELD_RIGHT - ball.r;
-    if (ball.vx > 0) {
-      const impactSpeed = ball.vx;
-      ball.vx = -impactSpeed * .84;
-      playWallImpact(ball, "shooter-wall", impactSpeed);
-    }
-  }
 }
 
 function spawnExtraBall() {
@@ -887,6 +937,13 @@ function spawnExtraBall() {
   launchBallFromShooter(ball);
   game.balls.push(ball);
   sound(520, .12, "triangle", .018);
+}
+
+function spawnReplacementBall() {
+  const ball = createBall(LAUNCHER_CENTER, 820, 0, 0, false, false);
+  launchBallFromShooter(ball);
+  game.balls.push(ball);
+  sound(620, .16, "triangle", .025);
 }
 
 function collideBalls() {
@@ -926,17 +983,92 @@ function collideBalls() {
 }
 
 const BUMPERS = [
-  { x: 275, y: 260, r: 48, score: 100, color: "#55f3ff" },
-  { x: 425, y: 218, r: 54, score: 200, color: "#ff52da" },
-  { x: 545, y: 310, r: 44, score: 100, color: "#b8ff65" },
-  { x: 375, y: 390, r: 42, score: 150, color: "#ffb84e" }
+  { x: 220, y: 548, r: 44, score: 50, color: "#1687ff" },
+  { x: 400, y: 650, r: 46, score: 100, color: "#1687ff" },
+  { x: 580, y: 548, r: 44, score: 50, color: "#1687ff" }
 ];
-const TARGETS = [
-  { x: 190, y: 450, w: 78, h: 30, score: 500, color: "#ff52da" },
-  { x: 310, y: 490, w: 78, h: 30, score: 300, color: "#55f3ff" },
-  { x: 475, y: 470, w: 78, h: 30, score: 500, color: "#b8ff65" },
-  { x: 570, y: 540, w: 78, h: 30, score: 300, color: "#ffb84e" }
+const NUMBER_TARGETS = [0, 1, 2, 3, 4].map(index => ({
+  x: 83, y: 510 - index * 28, w: 20, h: 16, score: 50, color: "#bd2cff"
+}));
+const TARGETS = NUMBER_TARGETS;
+const DROP_TARGETS = [0, 1, 2, 3, 4].map(index => ({
+  x: 252 + index * 69, y: 252, w: 62, h: 64
+}));
+const HOLE = { x: 688, y: 300, r: 22 };
+const KICKBACKS = [
+  { x: 57, y: 706, w: 28, h: 20 },
+  { x: 704, y: 706, w: 28, h: 20 }
 ];
+const SLINGSHOTS = [
+  [[130, 738], [130, 650], [190, 738]],
+  [[670, 738], [670, 650], [610, 738]]
+];
+
+function drawDropTarget(ctx, item, open) {
+  const left = item.x - item.w / 2, top = item.y - item.h / 2;
+  ctx.save();
+  ctx.fillStyle = "#160f25";
+  ctx.fillRect(left, top, item.w, item.h);
+  ctx.strokeStyle = "#ff52c8"; ctx.lineWidth = 3; ctx.shadowColor = "#ff52c8"; ctx.shadowBlur = 12;
+  ctx.strokeRect(left, top, item.w, item.h);
+  ctx.shadowBlur = 0;
+  if (open) {
+    ctx.fillStyle = "#ff52c8";
+    ctx.fillRect(left + 3, top + 3, item.w - 6, 5);
+    ctx.fillRect(left + 3, top + 3, 5, item.h - 6);
+    ctx.fillRect(left + item.w - 8, top + 3, 5, item.h - 6);
+  } else {
+    ctx.fillStyle = "#ff52c8";
+    ctx.fillRect(left + 2, top + 2, item.w - 4, item.h - 4);
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 18px sans-serif"; ctx.textAlign = "center";
+    ctx.fillText("×", item.x, item.y + 6);
+  }
+  ctx.fillStyle = "#f8d7f0"; ctx.font = "bold 11px sans-serif"; ctx.textAlign = "center";
+  ctx.fillText(String(DROP_TARGETS.indexOf(item) + 1), item.x, item.y + item.h / 2 + 14);
+  ctx.restore();
+}
+
+function drawNumberTarget(ctx, item, number, completed) {
+  ctx.save();
+  ctx.fillStyle = completed ? "#501667" : "#1d1230";
+  ctx.strokeStyle = "#bd2cff"; ctx.lineWidth = 3; ctx.shadowColor = "#bd2cff"; ctx.shadowBlur = 10;
+  ctx.fillRect(item.x - item.w / 2, item.y - item.h / 2, item.w, item.h);
+  ctx.strokeRect(item.x - item.w / 2, item.y - item.h / 2, item.w, item.h);
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "#fff"; ctx.font = "bold 12px sans-serif"; ctx.textAlign = "center";
+  ctx.fillText(String(number), item.x, item.y + 4);
+  ctx.restore();
+}
+
+function drawHole(ctx, x, y, radius) {
+  const gradient = ctx.createRadialGradient(x - 4, y - 5, 1, x, y, radius);
+  gradient.addColorStop(0, "#ffad69"); gradient.addColorStop(.55, "#ff6d22"); gradient.addColorStop(1, "#9d270e");
+  ctx.beginPath(); ctx.arc(x, y, radius + 8, 0, Math.PI * 2);
+  ctx.fillStyle = "#111"; ctx.fill();
+  ctx.strokeStyle = "#ff7d31"; ctx.lineWidth = 3; ctx.shadowColor = "#ff6928"; ctx.shadowBlur = 14; ctx.stroke();
+  ctx.beginPath(); ctx.arc(x, y, radius - 4, 0, Math.PI * 2);
+  ctx.fillStyle = gradient; ctx.fill(); ctx.shadowBlur = 0;
+}
+
+function drawSlingshot(ctx, points) {
+  ctx.save();
+  ctx.beginPath();
+  points.forEach(([x, y], index) => index ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+  ctx.closePath();
+  ctx.fillStyle = "#13f044"; ctx.shadowColor = "#13f044"; ctx.shadowBlur = 15; ctx.fill();
+  ctx.strokeStyle = "#a8ffae"; ctx.lineWidth = 2; ctx.stroke();
+  ctx.restore();
+}
+
+function drawKickbacks(ctx, active) {
+  KICKBACKS.forEach((item, index) => {
+    if (!active[index]) return;
+    ctx.fillStyle = "#ffe127"; ctx.shadowColor = "#ffe127"; ctx.shadowBlur = 14;
+    ctx.fillRect(item.x - item.w / 2, item.y - item.h / 2, item.w, item.h);
+    ctx.shadowBlur = 0;
+  });
+}
 
 function collideBumpers() {
   const ball = game.ball;
@@ -973,6 +1105,154 @@ function collideTargets() {
       award(target.score, target.x, target.y, target.color, `target-${i}`);
       sound(760, .14, "sine", .05);
     }
+    registerNumberTargetHit(i, target);
+  });
+}
+
+function registerNumberTargetHit(index, target) {
+  if (game.numberTargets[index]) return;
+  game.numberTargets[index] = true;
+  if (!game.numberTargets.every(Boolean)) return;
+  game.score += 500;
+  game.numberTargets.fill(false);
+  updateScore();
+  createImpactEffect(target.x, target.y, "#bd2cff");
+  sound(920, .24, "triangle", .05);
+}
+
+function updateKickbackTrigger(ball) {
+  const triggerX = 56, triggerTop = 158, triggerBottom = 266;
+  const within = Math.abs(ball.x - triggerX) < 21 && ball.y >= triggerTop && ball.y <= triggerBottom;
+  if (within && !ball.inKickbackTrigger) {
+    game.kickbacks.fill(true);
+    createImpactEffect(triggerX, (triggerTop + triggerBottom) / 2, "#55f3ff");
+  }
+  ball.inKickbackTrigger = within;
+}
+
+function collideDropTargets() {
+  const ball = game.ball;
+  DROP_TARGETS.forEach((target, index) => {
+    if (ball.drained) return;
+    const dx = ball.x - target.x, dy = ball.y - target.y;
+    const overlaps = Math.abs(dx) < target.w / 2 - ball.r * .2 && Math.abs(dy) < target.h / 2;
+    if (!overlaps) return;
+    if (game.dropTargets[index]) {
+      collectDropTarget(index);
+      return;
+    }
+    const overlapX = target.w / 2 + ball.r - Math.abs(dx);
+    const overlapY = target.h / 2 + ball.r - Math.abs(dy);
+    if (overlapX < overlapY) {
+      ball.x += Math.sign(dx || ball.vx || 1) * overlapX;
+      ball.vx = Math.sign(dx || ball.vx || 1) * Math.abs(ball.vx) * .78;
+    } else {
+      ball.y += Math.sign(dy || -1) * overlapY;
+      ball.vy = Math.sign(dy || -1) * Math.abs(ball.vy) * .78;
+    }
+    playWallImpact(ball, `closed-drop-target-${index}`, Math.hypot(ball.vx, ball.vy));
+  });
+}
+
+function collectDropTarget(index) {
+  const target = DROP_TARGETS[index];
+  const ball = game.ball;
+  award(100, target.x, target.y, "#ff52c8", `drop-target-${index}`);
+  game.dropTargets[index] = false;
+  ball.drained = true;
+  if (game.dropTargets.every(open => !open)) {
+    game.score += 800;
+    game.dropTargets.fill(true);
+    updateScore();
+    createImpactEffect(target.x, target.y, "#ffffff");
+    sound(1040, .3, "triangle", .06);
+  }
+  spawnReplacementBall();
+}
+
+function collideHole() {
+  const ball = game.ball;
+  if (Math.hypot(ball.x - HOLE.x, ball.y - HOLE.y) >= ball.r + HOLE.r) return;
+  award(500, HOLE.x, HOLE.y, "#ff772e", "hole");
+  ball.drained = true;
+  sound(880, .22, "sine", .05);
+  spawnReplacementBall();
+}
+
+function collideKickbacks() {
+  const ball = game.ball;
+  KICKBACKS.forEach((target, index) => {
+    const lock = `kickback-${index}`;
+    const overlaps = Math.abs(ball.x - target.x) <= target.w / 2 + ball.r && Math.abs(ball.y - target.y) <= target.h / 2 + ball.r;
+    if (!overlaps) {
+      game.hitLocks.delete(lock);
+      return;
+    }
+    if (!game.kickbacks[index] || game.hitLocks.has(lock)) return;
+    game.hitLocks.add(lock);
+    game.kickbacks[index] = false;
+    ball.vx = (index === 0 ? 1 : -1) * 330;
+    ball.vy = -560;
+    ball.x = target.x + (index === 0 ? 1 : -1) * (target.w / 2 + ball.r + 1);
+    createImpactEffect(target.x, target.y, "#ffe127");
+    sound(700, .16, "square", .035);
+  });
+}
+
+function pointInPolygon(x, y, points) {
+  let inside = false;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const [xi, yi] = points[i], [xj, yj] = points[j];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+function collideSlingshots() {
+  const ball = game.ball;
+  SLINGSHOTS.forEach((points, index) => {
+    let closest = null;
+    for (let i = 0; i < points.length; i++) {
+      const start = points[i], end = points[(i + 1) % points.length];
+      const point = closestPointOnSegment(ball.x, ball.y, start[0], start[1], end[0], end[1]);
+      if (!closest || point.distance < closest.distance) closest = point;
+    }
+    const inside = pointInPolygon(ball.x, ball.y, points);
+    const lock = `slingshot-${index}`;
+    if (!inside && closest.distance >= ball.r + 4) {
+      game.hitLocks.delete(lock);
+      return;
+    }
+    if (game.hitLocks.has(lock)) return;
+    let nx = ball.x - closest.x, ny = ball.y - closest.y;
+    const distance = Math.hypot(nx, ny);
+    if (distance < 1e-6) {
+      nx = index === 0 ? 1 : -1;
+      ny = -1;
+    } else {
+      nx /= distance; ny /= distance;
+    }
+    if (inside) {
+      const centerX = points.reduce((sum, point) => sum + point[0], 0) / points.length;
+      const centerY = points.reduce((sum, point) => sum + point[1], 0) / points.length;
+      nx = closest.x - centerX;
+      ny = closest.y - centerY;
+      const normalLength = Math.hypot(nx, ny) || 1;
+      nx /= normalLength; ny /= normalLength;
+    }
+    game.hitLocks.add(lock);
+    ball.x = closest.x + nx * (ball.r + 4);
+    ball.y = closest.y + ny * (ball.r + 4);
+    const towardSurface = ball.vx * nx + ball.vy * ny;
+    if (towardSurface < 0) {
+      ball.vx -= 1.8 * towardSurface * nx;
+      ball.vy -= 1.8 * towardSurface * ny;
+    }
+    ball.vx += (index === 0 ? 1 : -1) * 180;
+    ball.vy = Math.min(ball.vy, -420);
+    limitBallSpeed(ball);
+    createImpactEffect(ball.x, ball.y, "#13f044");
+    sound(480, .12, "triangle", .035);
   });
 }
 
@@ -1179,6 +1459,7 @@ function updateSkill(dt) {
       return;
     }
     checkSkillHits();
+    if (ball.drained) return;
     if (animation.progress >= distance) { animation.index++; animation.progress = 0; }
   }
   game.trail.push({ x: ball.x, y: ball.y });
@@ -1198,6 +1479,18 @@ function updateSkill(dt) {
 
 function checkSkillHits() {
   const ball = game.ball;
+  for (let index = 0; index < DROP_TARGETS.length; index++) {
+    const target = DROP_TARGETS[index];
+    if (!game.dropTargets[index]) continue;
+    if (Math.abs(ball.x - target.x) < target.w / 2 - ball.r * .2 && Math.abs(ball.y - target.y) < target.h / 2) {
+      collectDropTarget(index);
+      return;
+    }
+  }
+  if (Math.hypot(ball.x - HOLE.x, ball.y - HOLE.y) < ball.r + HOLE.r) {
+    collideHole();
+    return;
+  }
   BUMPERS.forEach((bumper, i) => {
     if (Math.hypot(ball.x - bumper.x, ball.y - bumper.y) < ball.r + bumper.r) {
       award(bumper.score, ball.x, ball.y, bumper.color, `bumper-${i}`);
@@ -1206,13 +1499,14 @@ function checkSkillHits() {
   TARGETS.forEach((target, i) => {
     if (Math.abs(ball.x - target.x) < target.w / 2 + ball.r && Math.abs(ball.y - target.y) < target.h / 2 + ball.r) {
       award(target.score, ball.x, ball.y, target.color, `target-${i}`);
+      registerNumberTargetHit(i, target);
     }
   });
 }
 
 function adjustBallPosition() {
   const ball = game.ball;
-  ball.x = Math.max(120, Math.min(PLAYFIELD_RIGHT - ball.r, ball.x));
+  ball.x = Math.max(66, Math.min(PLAYFIELD_RIGHT - ball.r, ball.x));
   ball.y = Math.max(70, Math.min(GAME_OVER_Y - 1, ball.y));
   for (let pass = 0; pass < 5; pass++) {
     BUMPERS.forEach(bumper => {
@@ -1229,6 +1523,15 @@ function adjustBallPosition() {
       ball.y = target.y - target.h / 2 - ball.r - 2;
     }
   });
+  DROP_TARGETS.forEach((target, index) => {
+    if (!game.dropTargets[index]) return;
+    if (Math.abs(ball.x - target.x) < target.w / 2 + ball.r && Math.abs(ball.y - target.y) < target.h / 2 + ball.r) {
+      ball.y = target.y - target.h / 2 - ball.r - 2;
+    }
+  });
+  if (Math.hypot(ball.x - HOLE.x, ball.y - HOLE.y) < ball.r + HOLE.r + 2) {
+    ball.x = HOLE.x + ball.r + HOLE.r + 3;
+  }
   resolveReturnGuideOverlaps(ball, false);
   ["left", "right"].forEach(side => {
     const { pivotX, pivotY, endX, endY } = flipperSegment(side, false);

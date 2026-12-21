@@ -273,7 +273,7 @@ function drawStaticBoard(canvas) {
 }
 
 async function loadWallGeometry() {
-  const response = await fetch("./pinball_walls.json");
+  const response = await fetch("./pinball_walls.json?v=drop-targets-slingshots-2");
   if (!response.ok) throw new Error(`Wall design request failed: ${response.status}`);
   const design = await response.json();
   if (

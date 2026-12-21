@@ -166,68 +166,48 @@
           582.2
         ],
         [
-          183,
-          578.9
+          182.6,
+          577.7
         ],
         [
-          178.7,
-          574.9
+          175.4,
+          568.7
         ],
         [
-          175.8,
-          570.5
+          167.3,
+          556
         ],
         [
-          174.1,
-          565.8
+          158.7,
+          540.6
         ],
         [
-          173.5,
-          561
+          150,
+          523.1
         ],
         [
-          172.3,
-          556.8
+          141.3,
+          504.5
         ],
         [
-          168.8,
-          550.9
+          133.1,
+          485.6
         ],
         [
-          163.6,
-          543.3
+          125.7,
+          467.3
         ],
         [
-          157,
-          534.1
+          119.3,
+          450.4
         ],
         [
-          149.6,
-          523.4
-        ],
-        [
-          141.8,
-          511.4
-        ],
-        [
-          133.9,
-          498.2
-        ],
-        [
-          126.5,
-          483.7
-        ],
-        [
-          119.9,
-          468.3
-        ],
-        [
-          114.7,
-          451.8
+          114.4,
+          435.7
         ],
         [
           111.2,
-          434.5
+          424.1
         ],
         [
           110,
@@ -1196,47 +1176,130 @@
       {
         "id": "target_1",
         "number": 1,
-        "x": 121.5,
-        "y": 933,
-        "width": 25,
-        "height": 34,
+        "x": 139,
+        "y": 931.3,
+        "width": 60,
+        "height": 46.4,
         "score": 50
       },
       {
         "id": "target_2",
         "number": 2,
-        "x": 121.5,
-        "y": 897,
-        "width": 25,
-        "height": 34,
+        "x": 139,
+        "y": 884.9,
+        "width": 60,
+        "height": 46.4,
         "score": 50
       },
       {
         "id": "target_3",
         "number": 3,
-        "x": 121.5,
-        "y": 861,
-        "width": 25,
-        "height": 34,
+        "x": 139,
+        "y": 838.5,
+        "width": 60,
+        "height": 46.4,
         "score": 50
       },
       {
         "id": "target_4",
         "number": 4,
-        "x": 121.5,
-        "y": 825,
-        "width": 25,
-        "height": 34,
+        "x": 139,
+        "y": 792.1,
+        "width": 60,
+        "height": 46.4,
         "score": 50
       },
       {
         "id": "target_5",
         "number": 5,
-        "x": 121.5,
-        "y": 789,
-        "width": 25,
-        "height": 34,
+        "x": 139,
+        "y": 745.7,
+        "width": 60,
+        "height": 46.4,
         "score": 50
+      }
+    ],
+    "dropTargets": [
+      {
+        "id": "drop_target_1",
+        "number": 1,
+        "x": 532.8,
+        "y": 472.5,
+        "width": 117.6,
+        "height": 135,
+        "score": 100
+      },
+      {
+        "id": "drop_target_2",
+        "number": 2,
+        "x": 650.4,
+        "y": 472.5,
+        "width": 117.6,
+        "height": 135,
+        "score": 100
+      },
+      {
+        "id": "drop_target_3",
+        "number": 3,
+        "x": 768,
+        "y": 472.5,
+        "width": 117.6,
+        "height": 135,
+        "score": 100
+      },
+      {
+        "id": "drop_target_4",
+        "number": 4,
+        "x": 885.6,
+        "y": 472.5,
+        "width": 117.6,
+        "height": 135,
+        "score": 100
+      },
+      {
+        "id": "drop_target_5",
+        "number": 5,
+        "x": 1003.2,
+        "y": 472.5,
+        "width": 117.6,
+        "height": 135,
+        "score": 100
+      }
+    ],
+    "slingshots": [
+      {
+        "id": "slingshot_left",
+        "vertices": [
+          [
+            246,
+            1262
+          ],
+          [
+            246,
+            1421
+          ],
+          [
+            346,
+            1421
+          ]
+        ]
+      },
+      {
+        "id": "slingshot_right",
+        "vertices": [
+          [
+            1290,
+            1262
+          ],
+          [
+            1290,
+            1421
+          ],
+          [
+            1190,
+            1421
+          ]
+        ]
       }
     ]
   },
@@ -1255,6 +1318,6 @@
     "Use uniform scaling (same factor for X/Y, including ball radius and containment segments).",
     "Circle vs segment collision with continuous detection or adequate substeps to prevent tunneling; apply only on the playable-facing boundary.",
     "Ignore all non-black colored objects and transparent pixels.",
-    "Bumper and target positions, sizes and scores are defined in the same source-image pixel coordinate system and use uniform scaling."
+    "Bumper, target and drop-target positions, sizes and scores use the source-image pixel coordinate system and uniform scaling. Slingshot collision polygons and artwork use the same vertices."
   ]
 }

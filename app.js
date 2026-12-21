@@ -21,6 +21,8 @@ const FLIPPER_COLLISION_RADIUS = 10.5;
 const MAX_PHYSICS_STEP = 1 / 240;
 const WALL_SOUND_COOLDOWN = .24;
 const MIN_WALL_IMPACT_SPEED = 140;
+const SLINGSHOT_RESTITUTION = 1.35;
+const SLINGSHOT_BOOST = 100;
 const LEFT_FLIPPER_PIVOT = 270;
 const RIGHT_FLIPPER_PIVOT = 530;
 const LAUNCHER_LEFT = 760;
@@ -40,6 +42,8 @@ let game = null;
 let wallGeometry = null;
 let BUMPERS = [];
 let TARGETS = [];
+let DROP_TARGETS = [];
+let SLINGSHOTS = [];
 let animationFrame = 0;
 let previousTime = 0;
 let audioContext = null;
@@ -280,6 +284,8 @@ async function loadWallGeometry() {
     !Array.isArray(design.containment?.segments) ||
     !Array.isArray(design.objects?.bumpers) ||
     !Array.isArray(design.objects?.targets) ||
+    !Array.isArray(design.objects?.dropTargets) ||
+    !Array.isArray(design.objects?.slingshots) ||
     !Array.isArray(design.drain?.from) ||
     !Array.isArray(design.drain?.to) ||
     design.drain.solid !== false ||
@@ -357,11 +363,47 @@ async function loadWallGeometry() {
       score: object.score
     };
   });
+  const dropTargets = design.objects.dropTargets.map(object => {
+    if (!object || !/^drop_target_[1-5]$/.test(object.id) ||
+      !Number.isInteger(object.number) || object.number < 1 || object.number > 5 ||
+      !Number.isFinite(object.x) || !Number.isFinite(object.y) ||
+      !Number.isFinite(object.width) || object.width <= 0 ||
+      !Number.isFinite(object.height) || object.height <= 0 ||
+      !Number.isFinite(object.score) || object.score <= 0) {
+      throw new Error(`Wall design drop target is invalid: ${object?.id || "unknown"}`);
+    }
+    const center = scalePoint([object.x, object.y]);
+    return {
+      id: object.id,
+      number: object.number,
+      x: center.x,
+      y: center.y,
+      w: object.width * WALL_SCALE,
+      h: object.height * WALL_SCALE,
+      score: object.score
+    };
+  });
+  const slingshots = design.objects.slingshots.map(object => {
+    if (!object || !/^slingshot_(left|right)$/.test(object.id) ||
+      !Array.isArray(object.vertices) || object.vertices.length !== 3) {
+      throw new Error(`Wall design slingshot is invalid: ${object?.id || "unknown"}`);
+    }
+    const vertices = object.vertices.map(scalePoint);
+    const area = signedPolygonArea(vertices);
+    if (!Number.isFinite(area) || Math.abs(area) < 1e-8) {
+      throw new Error(`Wall design slingshot has no area: ${object.id}`);
+    }
+    return { id: object.id, vertices, area };
+  });
   if (
     bumpers.length !== 3 ||
     bumpers.map(object => object.id).join(",") !== "bumper_left,bumper_right,bumper_center" ||
     targets.length !== 5 ||
-    targets.map(object => object.id).join(",") !== "target_1,target_2,target_3,target_4,target_5"
+    targets.map(object => object.id).join(",") !== "target_1,target_2,target_3,target_4,target_5" ||
+    dropTargets.length !== 5 ||
+    dropTargets.map(object => object.id).join(",") !== "drop_target_1,drop_target_2,drop_target_3,drop_target_4,drop_target_5" ||
+    slingshots.length !== 2 ||
+    slingshots.map(object => object.id).join(",") !== "slingshot_left,slingshot_right"
   ) {
     throw new Error("Wall design has an incomplete bumper or target set.");
   }
@@ -390,7 +432,9 @@ async function loadWallGeometry() {
   }
   BUMPERS = bumpers;
   TARGETS = targets;
-  wallGeometry = { polygons, containment, drain, shooterEntry, bumpers, targets };
+  DROP_TARGETS = dropTargets;
+  SLINGSHOTS = slingshots;
+  wallGeometry = { polygons, containment, drain, shooterEntry, bumpers, targets, dropTargets, slingshots };
 }
 
 function signedPolygonArea(vertices) {
@@ -442,7 +486,14 @@ function drawBoard(ctx, state, showEffects = true) {
   ctx.strokeStyle = "#55f3ff"; ctx.lineWidth = 2; ctx.strokeRect(LAUNCHER_LEFT + 4, 892, LAUNCHER_RIGHT - LAUNCHER_LEFT - 8, 10);
   BUMPERS.forEach(object => bumper(ctx, object.x, object.y, object.r, object.color, String(object.score)));
   TARGETS.forEach(object => drawNumberedTarget(ctx, object, Boolean(state?.targetHits?.has(object.id))));
+  DROP_TARGETS.forEach(object => drawDropTarget(ctx, object, Boolean(state?.closedDropTargets?.has(object.id))));
   drawWallPolygons(ctx, "guide");
+  const now = state ? performance.now() : 0;
+  SLINGSHOTS.forEach(object => {
+    const flashedAt = state?.slingshotFlashes?.[object.id] || 0;
+    const flash = flashedAt ? Math.max(0, 1 - (now - flashedAt) / 260) : 0;
+    drawSlingshot(ctx, object, flash);
+  });
   drawFlipper(ctx, "left", state && flippers.left, "#55f3ff");
   drawFlipper(ctx, "right", state && flippers.right, "#ff52da");
   if (state) {
@@ -617,6 +668,46 @@ function drawNumberedTarget(ctx, object, hit) {
   ctx.restore();
 }
 
+function drawDropTarget(ctx, object, closed) {
+  const left = object.x - object.w / 2;
+  const top = object.y - object.h / 2;
+  ctx.save();
+  ctx.fillStyle = closed ? "#ef42c9" : "#050711";
+  ctx.fillRect(left, top, object.w, object.h);
+  ctx.strokeStyle = closed ? "#ffd0f5" : "#ff52da";
+  ctx.lineWidth = 2;
+  ctx.shadowColor = "#ff52da";
+  ctx.shadowBlur = closed ? 14 : 9;
+  ctx.strokeRect(left, top, object.w, object.h);
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = closed ? "#4c1246" : "#ffb8f1";
+  ctx.font = "bold 12px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(String(object.number), object.x, object.y);
+  ctx.restore();
+}
+
+function drawSlingshot(ctx, slingshot, flash = 0) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(slingshot.vertices[0].x, slingshot.vertices[0].y);
+  for (let i = 1; i < slingshot.vertices.length; i++) {
+    ctx.lineTo(slingshot.vertices[i].x, slingshot.vertices[i].y);
+  }
+  ctx.closePath();
+  ctx.fillStyle = flash > 0
+    ? `rgba(228,255,177,${.22 + flash * .52})`
+    : "rgba(184,255,101,.18)";
+  ctx.strokeStyle = flash > 0 ? "#ffffff" : "#b8ff65";
+  ctx.lineWidth = 2 + flash;
+  ctx.shadowColor = "#b8ff65";
+  ctx.shadowBlur = 8 + flash * 18;
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
 function drawFlipper(ctx, side, active, color) {
   const { pivotX, pivotY, endX, endY } = flipperSegment(side, active);
   ctx.beginPath(); ctx.moveTo(pivotX, pivotY); ctx.lineTo(endX, endY);
@@ -653,6 +744,7 @@ function startGame() {
     score: 0, ball: firstBall, balls: [firstBall], addedBalls: 0, timeToNextBall: BALL_SPAWN_INTERVAL,
     effects: [], skillEffects: [], trail: firstBall.trail, tableFlash: null, leaderBallId: firstBall.id,
     cooldowns: [0, 0, 0], skillAnimation: null, hitLocks: new Set(), targetHits: new Set(),
+    closedDropTargets: new Set(), slingshotFlashes: {},
     previousFlippers: { ...flippers }, running: true
   };
   screen = "play";
@@ -662,7 +754,7 @@ function startGame() {
 function createBall(x, y, vx, vy, launched = true, inLauncher = false) {
   return {
     id: nextBallId++, skillHeading: Math.random() * Math.PI * 2,
-    x, y, vx, vy, r: BALL_RADIUS, launched, inLauncher, drained: false,
+    x, y, vx, vy, r: BALL_RADIUS, launched, inLauncher, drained: false, dropTargetProcessed: false,
     hitLocks: new Set(), trail: [], skillAnimation: null, wallSoundCooldowns: {}
   };
 }
@@ -900,12 +992,12 @@ function updateBallPhysics(dt, previousFlippers = flippers) {
         ball.inLauncher = false;
       }
     }
-    if (!ball.inLauncher) collideTableWalls(ball);
-
     if (!ball.inLauncher) {
-      collideBumpers();
       collideTargets();
+      collideTableWalls(ball);
+      collideBumpers();
       collideReturnGuides();
+      collideSlingshots(ball);
       ["left", "right"].forEach(side => {
         const startPose = interpolateFlipperPose(previousPoses[side], currentPoses[side], progressStart);
         const endPose = interpolateFlipperPose(previousPoses[side], currentPoses[side], progressEnd);
@@ -913,6 +1005,7 @@ function updateBallPhysics(dt, previousFlippers = flippers) {
           side, flippers[side], previousX, previousY, startPose, endPose, step
         );
       });
+      if (collideDropTargets(ball)) return;
     }
     if (!ball.inLauncher && hasClearedBottomDrain(ball)) {
       ball.drained = true;
@@ -978,6 +1071,20 @@ function isPointInsidePolygon(x, y, vertices) {
 }
 
 function collideWallPolygon(ball, polygon) {
+  const contact = polygonContact(ball, polygon);
+  if (!contact) return false;
+  ball.x += contact.nx * contact.correction;
+  ball.y += contact.ny * contact.correction;
+  const normalSpeed = ball.vx * contact.nx + ball.vy * contact.ny;
+  if (normalSpeed < 0) {
+    ball.vx -= 1.84 * normalSpeed * contact.nx;
+    ball.vy -= 1.84 * normalSpeed * contact.ny;
+    playWallImpact(ball, `wall-${polygon.id}`, -normalSpeed);
+  }
+  return true;
+}
+
+function polygonContact(ball, polygon) {
   const inside = isPointInsidePolygon(ball.x, ball.y, polygon.vertices);
   let nearest = null;
   for (let i = 0; i < polygon.vertices.length; i++) {
@@ -991,7 +1098,7 @@ function collideWallPolygon(ball, polygon) {
     const distance = Math.hypot(ball.x - x, ball.y - y);
     if (!nearest || distance < nearest.distance) nearest = { x, y, distance, dx, dy };
   }
-  if (!nearest || (!inside && nearest.distance >= ball.r)) return false;
+  if (!nearest || (!inside && nearest.distance >= ball.r)) return null;
 
   let nx, ny;
   if (inside || nearest.distance < 1e-7) {
@@ -1004,15 +1111,7 @@ function collideWallPolygon(ball, polygon) {
     ny = (ball.y - nearest.y) / nearest.distance;
   }
   const correction = (inside ? nearest.distance + ball.r : ball.r - nearest.distance) + .01;
-  ball.x += nx * correction;
-  ball.y += ny * correction;
-  const normalSpeed = ball.vx * nx + ball.vy * ny;
-  if (normalSpeed < 0) {
-    ball.vx -= 1.84 * normalSpeed * nx;
-    ball.vy -= 1.84 * normalSpeed * ny;
-    playWallImpact(ball, `wall-${polygon.id}`, -normalSpeed);
-  }
-  return true;
+  return { nx, ny, correction };
 }
 
 function isLauncherEntryOpen(ball) {
@@ -1071,6 +1170,62 @@ function spawnExtraBall() {
   launchBallFromShooter(ball);
   game.balls.push(ball);
   sound(520, .12, "triangle", .018);
+  return ball;
+}
+
+function collideDropTargets(ball = game.ball) {
+  if (ball.dropTargetProcessed) return false;
+  const target = DROP_TARGETS.find(object => {
+    if (game.closedDropTargets.has(object.id)) return false;
+    return ball.x >= object.x - object.w / 2 && ball.x <= object.x + object.w / 2 &&
+      ball.y >= object.y - object.h / 2 && ball.y <= object.y + object.h / 2;
+  });
+  if (!target) return false;
+
+  const replacement = spawnExtraBall();
+  if (!game.balls.includes(replacement)) {
+    throw new Error("Drop-target replacement ball was not added to the game.");
+  }
+  ball.dropTargetProcessed = true;
+  game.closedDropTargets.add(target.id);
+  game.score += target.score;
+  createImpactEffect(target.x, target.y, "#ff52da");
+  sound(880, .12, "triangle", .04);
+  if (game.closedDropTargets.size === DROP_TARGETS.length) {
+    game.score += 800;
+    game.closedDropTargets.clear();
+    createImpactEffect(target.x, target.y, "#ffffff");
+    sound(1180, .24, "sine", .045);
+  }
+  ball.drained = true;
+  updateScore();
+  return true;
+}
+
+function collideSlingshots(ball = game.ball) {
+  SLINGSHOTS.forEach(slingshot => {
+    const lock = `slingshot-${slingshot.id}`;
+    const contact = polygonContact(ball, slingshot);
+    if (!contact) {
+      ball.hitLocks.delete(lock);
+      return;
+    }
+
+    ball.x += contact.nx * contact.correction;
+    ball.y += contact.ny * contact.correction;
+    if (ball.hitLocks.has(lock)) return;
+    const normalSpeed = ball.vx * contact.nx + ball.vy * contact.ny;
+    if (normalSpeed >= 0) return;
+
+    ball.hitLocks.add(lock);
+    game.slingshotFlashes[slingshot.id] = performance.now();
+    ball.vx -= (1 + SLINGSHOT_RESTITUTION) * normalSpeed * contact.nx;
+    ball.vy -= (1 + SLINGSHOT_RESTITUTION) * normalSpeed * contact.ny;
+    ball.vx += contact.nx * SLINGSHOT_BOOST;
+    ball.vy += contact.ny * SLINGSHOT_BOOST;
+    limitBallSpeed(ball);
+    sound(340 + Math.min(220, -normalSpeed * .22), .1, "triangle", .035);
+  });
 }
 
 function collideBalls() {
@@ -1391,6 +1546,18 @@ function checkSkillHits() {
       ball.hitLocks.delete(lock);
     }
   });
+  SLINGSHOTS.forEach(slingshot => {
+    const lock = `slingshot-${slingshot.id}`;
+    if (polygonContact(ball, slingshot)) {
+      if (!ball.hitLocks.has(lock)) {
+        ball.hitLocks.add(lock);
+        game.slingshotFlashes[slingshot.id] = performance.now();
+      }
+    } else {
+      ball.hitLocks.delete(lock);
+    }
+  });
+  collideDropTargets(ball);
 }
 
 function adjustBallPosition() {
@@ -1412,6 +1579,13 @@ function adjustBallPosition() {
     if (contact) {
       ball.x += contact.nx * (contact.penetration + 2);
       ball.y += contact.ny * (contact.penetration + 2);
+    }
+  });
+  SLINGSHOTS.forEach(slingshot => {
+    const contact = polygonContact(ball, slingshot);
+    if (contact) {
+      ball.x += contact.nx * contact.correction;
+      ball.y += contact.ny * contact.correction;
     }
   });
   collideReturnGuides(ball);

@@ -1223,46 +1223,28 @@
       {
         "id": "drop_target_1",
         "number": 1,
-        "x": 532.8,
-        "y": 472.5,
-        "width": 117.6,
-        "height": 135,
+        "x": 668,
+        "y": 625,
+        "width": 100,
+        "height": 100,
         "score": 100
       },
       {
         "id": "drop_target_2",
         "number": 2,
-        "x": 650.4,
-        "y": 472.5,
-        "width": 117.6,
-        "height": 135,
+        "x": 768,
+        "y": 625,
+        "width": 100,
+        "height": 100,
         "score": 100
       },
       {
         "id": "drop_target_3",
         "number": 3,
-        "x": 768,
-        "y": 472.5,
-        "width": 117.6,
-        "height": 135,
-        "score": 100
-      },
-      {
-        "id": "drop_target_4",
-        "number": 4,
-        "x": 885.6,
-        "y": 472.5,
-        "width": 117.6,
-        "height": 135,
-        "score": 100
-      },
-      {
-        "id": "drop_target_5",
-        "number": 5,
-        "x": 1003.2,
-        "y": 472.5,
-        "width": 117.6,
-        "height": 135,
+        "x": 868,
+        "y": 625,
+        "width": 100,
+        "height": 100,
         "score": 100
       }
     ],
@@ -1301,7 +1283,72 @@
           ]
         ]
       }
-    ]
+    ],
+    "kickbackTrigger": {
+      "id": "kickback_trigger",
+      "vertices": [
+        [
+          8,
+          342
+        ],
+        [
+          24,
+          354
+        ],
+        [
+          39,
+          371
+        ],
+        [
+          53,
+          391
+        ],
+        [
+          66,
+          414
+        ],
+        [
+          77,
+          438
+        ],
+        [
+          88,
+          462
+        ],
+        [
+          98,
+          485
+        ],
+        [
+          105,
+          507
+        ]
+      ],
+      "width": 28
+    },
+    "kickbacks": [
+      {
+        "id": "kickback_left",
+        "x": 64,
+        "y": 1434,
+        "width": 60,
+        "height": 36
+      },
+      {
+        "id": "kickback_right",
+        "x": 1472,
+        "y": 1434,
+        "width": 60,
+        "height": 36
+      }
+    ],
+    "bonusHole": {
+      "id": "bonus_hole",
+      "x": 1449,
+      "y": 499,
+      "radius": 36,
+      "score": 500
+    }
   },
   "upperLeftPassage": {
     "islandId": "upper_left_island",
@@ -1318,6 +1365,7 @@
     "Use uniform scaling (same factor for X/Y, including ball radius and containment segments).",
     "Circle vs segment collision with continuous detection or adequate substeps to prevent tunneling; apply only on the playable-facing boundary.",
     "Ignore all non-black colored objects and transparent pixels.",
-    "Bumper, target and drop-target positions, sizes and scores use the source-image pixel coordinate system and uniform scaling. Slingshot collision polygons and artwork use the same vertices."
+    "Bumper, target, drop-target, kickback and bonus-hole positions and sizes use the source-image pixel coordinate system and uniform scaling. Slingshot collision polygons and artwork use the same vertices.",
+    "The kickback trigger is a non-solid sensor; its polyline is shared by the glowing curve and direction-independent passage detection."
   ]
 }

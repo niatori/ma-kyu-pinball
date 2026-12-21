@@ -24,6 +24,9 @@ const WALL_SOUND_COOLDOWN = .24;
 const MIN_WALL_IMPACT_SPEED = 140;
 const SLINGSHOT_RESTITUTION = 1.35;
 const SLINGSHOT_BOOST = 100;
+const KICKBACK_COLOR = "#ffd84a";
+const KICKBACK_VELOCITY_X = 240;
+const KICKBACK_VELOCITY_Y = -720;
 const LEFT_FLIPPER_PIVOT = 270;
 const RIGHT_FLIPPER_PIVOT = 530;
 const LAUNCHER_LEFT = 760;
@@ -45,6 +48,9 @@ let BUMPERS = [];
 let TARGETS = [];
 let DROP_TARGETS = [];
 let SLINGSHOTS = [];
+let KICKBACK_TRIGGER = null;
+let KICKBACKS = [];
+let BONUS_HOLE = null;
 let animationFrame = 0;
 let previousTime = 0;
 let audioContext = null;
@@ -274,7 +280,7 @@ function drawStaticBoard(canvas) {
 }
 
 async function loadWallGeometry() {
-  const response = await fetch("./pinball_walls.json?v=launcher-guide-targets-3");
+  const response = await fetch("./pinball_walls.json?v=kickbacks-bonus-hole-4");
   if (!response.ok) throw new Error(`Wall design request failed: ${response.status}`);
   const design = await response.json();
   if (
@@ -287,6 +293,9 @@ async function loadWallGeometry() {
     !Array.isArray(design.objects?.targets) ||
     !Array.isArray(design.objects?.dropTargets) ||
     !Array.isArray(design.objects?.slingshots) ||
+    !Array.isArray(design.objects?.kickbacks) ||
+    !design.objects?.kickbackTrigger ||
+    !design.objects?.bonusHole ||
     !Array.isArray(design.drain?.from) ||
     !Array.isArray(design.drain?.to) ||
     design.drain.solid !== false ||
@@ -365,8 +374,8 @@ async function loadWallGeometry() {
     };
   });
   const dropTargets = design.objects.dropTargets.map(object => {
-    if (!object || !/^drop_target_[1-5]$/.test(object.id) ||
-      !Number.isInteger(object.number) || object.number < 1 || object.number > 5 ||
+    if (!object || !/^drop_target_[1-3]$/.test(object.id) ||
+      !Number.isInteger(object.number) || object.number < 1 || object.number > 3 ||
       !Number.isFinite(object.x) || !Number.isFinite(object.y) ||
       !Number.isFinite(object.width) || object.width <= 0 ||
       !Number.isFinite(object.height) || object.height <= 0 ||
@@ -384,6 +393,48 @@ async function loadWallGeometry() {
       score: object.score
     };
   });
+  const triggerSource = design.objects.kickbackTrigger;
+  if (!triggerSource || triggerSource.id !== "kickback_trigger" ||
+    !Array.isArray(triggerSource.vertices) || triggerSource.vertices.length < 2 ||
+    !Number.isFinite(triggerSource.width) || triggerSource.width <= 0) {
+    throw new Error("Wall design kickback trigger is invalid.");
+  }
+  const kickbackTrigger = {
+    id: triggerSource.id,
+    vertices: triggerSource.vertices.map(scalePoint),
+    width: triggerSource.width * WALL_SCALE
+  };
+  const kickbacks = design.objects.kickbacks.map(object => {
+    if (!object || !/^kickback_(left|right)$/.test(object.id) ||
+      !Number.isFinite(object.x) || !Number.isFinite(object.y) ||
+      !Number.isFinite(object.width) || object.width <= 0 ||
+      !Number.isFinite(object.height) || object.height <= 0) {
+      throw new Error(`Wall design kickback is invalid: ${object?.id || "unknown"}`);
+    }
+    const center = scalePoint([object.x, object.y]);
+    return {
+      id: object.id,
+      x: center.x,
+      y: center.y,
+      w: object.width * WALL_SCALE,
+      h: object.height * WALL_SCALE
+    };
+  });
+  const holeSource = design.objects.bonusHole;
+  if (!holeSource || holeSource.id !== "bonus_hole" ||
+    !Number.isFinite(holeSource.x) || !Number.isFinite(holeSource.y) ||
+    !Number.isFinite(holeSource.radius) || holeSource.radius <= 0 ||
+    !Number.isFinite(holeSource.score) || holeSource.score <= 0) {
+    throw new Error("Wall design bonus hole is invalid.");
+  }
+  const holeCenter = scalePoint([holeSource.x, holeSource.y]);
+  const bonusHole = {
+    id: holeSource.id,
+    x: holeCenter.x,
+    y: holeCenter.y,
+    r: holeSource.radius * WALL_SCALE,
+    score: holeSource.score
+  };
   const slingshots = design.objects.slingshots.map(object => {
     if (!object || !/^slingshot_(left|right)$/.test(object.id) ||
       !Array.isArray(object.vertices) || object.vertices.length !== 3) {
@@ -401,8 +452,10 @@ async function loadWallGeometry() {
     bumpers.map(object => object.id).join(",") !== "bumper_left,bumper_right,bumper_center" ||
     targets.length !== 5 ||
     targets.map(object => object.id).join(",") !== "target_1,target_2,target_3,target_4,target_5" ||
-    dropTargets.length !== 5 ||
-    dropTargets.map(object => object.id).join(",") !== "drop_target_1,drop_target_2,drop_target_3,drop_target_4,drop_target_5" ||
+    dropTargets.length !== 3 ||
+    dropTargets.map(object => object.id).join(",") !== "drop_target_1,drop_target_2,drop_target_3" ||
+    kickbacks.length !== 2 ||
+    kickbacks.map(object => object.id).join(",") !== "kickback_left,kickback_right" ||
     slingshots.length !== 2 ||
     slingshots.map(object => object.id).join(",") !== "slingshot_left,slingshot_right"
   ) {
@@ -435,7 +488,13 @@ async function loadWallGeometry() {
   TARGETS = targets;
   DROP_TARGETS = dropTargets;
   SLINGSHOTS = slingshots;
-  wallGeometry = { polygons, containment, drain, shooterEntry, bumpers, targets, dropTargets, slingshots };
+  KICKBACK_TRIGGER = kickbackTrigger;
+  KICKBACKS = kickbacks;
+  BONUS_HOLE = bonusHole;
+  wallGeometry = {
+    polygons, containment, drain, shooterEntry, bumpers, targets, dropTargets,
+    slingshots, kickbackTrigger, kickbacks, bonusHole
+  };
 }
 
 function signedPolygonArea(vertices) {
@@ -488,6 +547,11 @@ function drawBoard(ctx, state, showEffects = true) {
   BUMPERS.forEach(object => bumper(ctx, object.x, object.y, object.r, object.color, String(object.score)));
   TARGETS.forEach(object => drawNumberedTarget(ctx, object, Boolean(state?.targetHits?.has(object.id))));
   DROP_TARGETS.forEach(object => drawDropTarget(ctx, object, Boolean(state?.closedDropTargets?.has(object.id))));
+  drawKickbackTrigger(ctx, KICKBACK_TRIGGER);
+  drawBonusHole(ctx, BONUS_HOLE);
+  KICKBACKS.forEach(object => {
+    if (state?.activeKickbacks?.has(object.id)) drawKickback(ctx, object);
+  });
   drawWallPolygons(ctx, "guide");
   const now = state ? performance.now() : 0;
   SLINGSHOTS.forEach(object => {
@@ -689,6 +753,72 @@ function drawDropTarget(ctx, object, closed) {
   ctx.restore();
 }
 
+function drawKickbackTrigger(ctx, trigger) {
+  if (!trigger) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(trigger.vertices[0].x, trigger.vertices[0].y);
+  for (let i = 1; i < trigger.vertices.length; i++) {
+    ctx.lineTo(trigger.vertices[i].x, trigger.vertices[i].y);
+  }
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.globalCompositeOperation = "lighter";
+  ctx.strokeStyle = "rgba(255,216,74,.28)";
+  ctx.lineWidth = trigger.width * 2.2;
+  ctx.shadowColor = KICKBACK_COLOR;
+  ctx.shadowBlur = 16;
+  ctx.stroke();
+  ctx.strokeStyle = KICKBACK_COLOR;
+  ctx.lineWidth = trigger.width;
+  ctx.shadowBlur = 10;
+  ctx.stroke();
+  ctx.strokeStyle = "#fff4b0";
+  ctx.lineWidth = 2;
+  ctx.shadowBlur = 5;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawKickback(ctx, object) {
+  const left = object.x - object.w / 2;
+  const top = object.y - object.h / 2;
+  ctx.save();
+  ctx.fillStyle = "rgba(255,216,74,.25)";
+  ctx.strokeStyle = KICKBACK_COLOR;
+  ctx.lineWidth = 2;
+  ctx.shadowColor = KICKBACK_COLOR;
+  ctx.shadowBlur = 16;
+  ctx.fillRect(left, top, object.w, object.h);
+  ctx.strokeRect(left, top, object.w, object.h);
+  ctx.strokeStyle = "#fff4b0";
+  ctx.lineWidth = 1;
+  ctx.shadowBlur = 5;
+  ctx.strokeRect(left + 3, top + 3, object.w - 6, object.h - 6);
+  ctx.restore();
+}
+
+function drawBonusHole(ctx, hole) {
+  if (!hole) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(hole.x, hole.y, hole.r, 0, Math.PI * 2);
+  ctx.fillStyle = "#03050a";
+  ctx.shadowColor = "#ff913d";
+  ctx.shadowBlur = 16;
+  ctx.fill();
+  ctx.strokeStyle = "#ff913d";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  ctx.beginPath();
+  ctx.arc(hole.x, hole.y, hole.r * .66, 0, Math.PI * 2);
+  ctx.strokeStyle = "#7b3b19";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.restore();
+}
+
 function drawSlingshot(ctx, slingshot, flash = 0) {
   ctx.save();
   ctx.beginPath();
@@ -745,7 +875,7 @@ function startGame() {
     score: 0, ball: firstBall, balls: [firstBall], addedBalls: 0, timeToNextBall: BALL_SPAWN_INTERVAL,
     effects: [], skillEffects: [], trail: firstBall.trail, tableFlash: null, leaderBallId: firstBall.id,
     cooldowns: [0, 0, 0], skillAnimation: null, hitLocks: new Set(), targetHits: new Set(),
-    closedDropTargets: new Set(), slingshotFlashes: {},
+    closedDropTargets: new Set(), slingshotFlashes: {}, activeKickbacks: new Set(),
     previousFlippers: { ...flippers }, running: true
   };
   screen = "play";
@@ -756,6 +886,7 @@ function createBall(x, y, vx, vy, launched = true, inLauncher = false) {
   return {
     id: nextBallId++, skillHeading: Math.random() * Math.PI * 2,
     x, y, vx, vy, r: BALL_RADIUS, launched, inLauncher, drained: false, dropTargetProcessed: false,
+    kickbackTriggerActive: false, bonusHoleProcessed: false,
     hitLocks: new Set(), trail: [], skillAnimation: null, wallSoundCooldowns: {}
   };
 }
@@ -994,6 +1125,8 @@ function updateBallPhysics(dt, previousFlippers = flippers) {
       }
     }
     if (!ball.inLauncher) {
+      updateKickbackTrigger(ball, previousX, previousY);
+      if (collideBonusHole(ball)) return;
       collideTargets();
       collideTableWalls(ball);
       collideBumpers();
@@ -1006,6 +1139,8 @@ function updateBallPhysics(dt, previousFlippers = flippers) {
           side, flippers[side], previousX, previousY, startPose, endPose, step
         );
       });
+      collideKickbacks(ball);
+      if (collideBonusHole(ball)) return;
       if (collideDropTargets(ball)) return;
     }
     if (!ball.inLauncher && hasClearedBottomDrain(ball)) {
@@ -1172,6 +1307,77 @@ function spawnExtraBall() {
   game.balls.push(ball);
   sound(520, .12, "triangle", .018);
   return ball;
+}
+
+function updateKickbackTrigger(ball = game.ball, fromX = ball.x, fromY = ball.y) {
+  if (!KICKBACK_TRIGGER) {
+    ball.kickbackTriggerActive = false;
+    return;
+  }
+  const threshold = ball.r + KICKBACK_TRIGGER.width / 2;
+  const travelDistance = Math.hypot(ball.x - fromX, ball.y - fromY);
+  const samples = Math.max(1, Math.ceil(travelDistance / Math.max(1, ball.r / 2)));
+  let nearTrigger = false;
+  for (let sample = 0; sample <= samples && !nearTrigger; sample++) {
+    const progress = sample / samples;
+    const x = fromX + (ball.x - fromX) * progress;
+    const y = fromY + (ball.y - fromY) * progress;
+    nearTrigger = KICKBACK_TRIGGER.vertices.slice(1).some((end, index) => {
+      const start = KICKBACK_TRIGGER.vertices[index];
+      return closestPointOnSegment(x, y, start.x, start.y, end.x, end.y).distance <= threshold;
+    });
+  }
+  if (!nearTrigger) {
+    ball.kickbackTriggerActive = false;
+    return;
+  }
+  if (ball.kickbackTriggerActive) return;
+  ball.kickbackTriggerActive = true;
+  let activated = false;
+  KICKBACKS.forEach(kickback => {
+    if (game.activeKickbacks.has(kickback.id)) return;
+    game.activeKickbacks.add(kickback.id);
+    activated = true;
+  });
+  if (activated) {
+    createImpactEffect(ball.x, ball.y, KICKBACK_COLOR);
+    sound(540, .12, "triangle", .025);
+  }
+}
+
+function collideKickbacks(ball = game.ball) {
+  KICKBACKS.forEach(kickback => {
+    if (!game.activeKickbacks.has(kickback.id)) return;
+    const contact = circleRectangleContact(ball, kickback);
+    if (!contact) return;
+    ball.x += contact.nx * (contact.penetration + .01);
+    ball.y += contact.ny * (contact.penetration + .01);
+    game.activeKickbacks.delete(kickback.id);
+    ball.vx = kickback.id === "kickback_left"
+      ? KICKBACK_VELOCITY_X
+      : -KICKBACK_VELOCITY_X;
+    ball.vy = KICKBACK_VELOCITY_Y;
+    limitBallSpeed(ball);
+    createImpactEffect(kickback.x, kickback.y, KICKBACK_COLOR);
+    sound(920, .14, "triangle", .04);
+  });
+}
+
+function collideBonusHole(ball = game.ball) {
+  if (ball.bonusHoleProcessed || Math.hypot(ball.x - BONUS_HOLE.x, ball.y - BONUS_HOLE.y) > BONUS_HOLE.r) {
+    return false;
+  }
+  ball.bonusHoleProcessed = true;
+  const replacement = spawnExtraBall();
+  if (!game.balls.includes(replacement)) {
+    throw new Error("Bonus-hole replacement ball was not added to the game.");
+  }
+  ball.drained = true;
+  game.score += BONUS_HOLE.score;
+  createImpactEffect(BONUS_HOLE.x, BONUS_HOLE.y, "#ff913d");
+  sound(1040, .18, "sine", .045);
+  updateScore();
+  return true;
 }
 
 function collideDropTargets(ball = game.ball) {
@@ -1494,6 +1700,7 @@ function updateSkill(dt) {
     const step = Math.min(distanceRemaining, distance - animation.progress);
     animation.progress += step; distanceRemaining -= step;
     const t = distance === 0 ? 1 : animation.progress / distance;
+    const previousX = ball.x, previousY = ball.y;
     ball.x = from.x + (to.x - from.x) * t;
     ball.y = from.y + (to.y - from.y) * t;
     if (hasClearedBottomDrain(ball)) {
@@ -1502,7 +1709,7 @@ function updateSkill(dt) {
       game.skillAnimation = null;
       return;
     }
-    checkSkillHits();
+    checkSkillHits(previousX, previousY);
     if (ball.drained) {
       ball.skillAnimation = null;
       game.skillAnimation = null;
@@ -1529,8 +1736,10 @@ function updateSkill(dt) {
   updateScore();
 }
 
-function checkSkillHits() {
+function checkSkillHits(previousX, previousY) {
   const ball = game.ball;
+  updateKickbackTrigger(ball, previousX, previousY);
+  if (collideBonusHole(ball)) return;
   BUMPERS.forEach(bumper => {
     const lock = `bumper-${bumper.id}`;
     if (Math.hypot(ball.x - bumper.x, ball.y - bumper.y) < ball.r + bumper.r) {

@@ -8,6 +8,7 @@ const SKILL_DISTANCE_LIMITS = DRAW_LIMITS;
 const SKILL_TRAVEL_DISTANCE = 1000;
 const MAX_SKILL_SCALE = 2.4;
 const MAX_BALL_SPEED = 760;
+const LAUNCHER_BALL_SPEED = 900;
 const MAX_ADDED_BALLS = 30;
 const BALL_SPAWN_INTERVAL = 10;
 const WALL_SOURCE_WIDTH = 1536;
@@ -273,7 +274,7 @@ function drawStaticBoard(canvas) {
 }
 
 async function loadWallGeometry() {
-  const response = await fetch("./pinball_walls.json?v=drop-targets-slingshots-2");
+  const response = await fetch("./pinball_walls.json?v=launcher-guide-targets-3");
   if (!response.ok) throw new Error(`Wall design request failed: ${response.status}`);
   const design = await response.json();
   if (
@@ -813,7 +814,7 @@ function launchBallFromShooter(ball) {
   ball.x = LAUNCHER_CENTER;
   ball.y = 820;
   ball.vx = 0;
-  ball.vy = -MAX_BALL_SPEED;
+  ball.vy = -LAUNCHER_BALL_SPEED;
   ball.launched = true;
   ball.inLauncher = true;
   ball.drained = false;
@@ -983,7 +984,7 @@ function updateBallPhysics(dt, previousFlippers = flippers) {
     ball.y += ball.vy * step;
     ball.vx *= Math.pow(.997, step * 60);
     ball.vy *= Math.pow(.999, step * 60);
-    limitBallSpeed(ball);
+    limitBallSpeed(ball, ball.inLauncher ? LAUNCHER_BALL_SPEED : MAX_BALL_SPEED);
 
     if (ball.inLauncher) {
       collideWallPolygons(ball, "launcher");
@@ -1432,10 +1433,10 @@ function collideFlipper(side, active, previousX, previousY, startPose, endPose, 
   limitBallSpeed(ball);
 }
 
-function limitBallSpeed(ball) {
+function limitBallSpeed(ball, maxSpeed = MAX_BALL_SPEED) {
   const speed = Math.hypot(ball.vx, ball.vy);
-  if (speed > MAX_BALL_SPEED) {
-    const scale = MAX_BALL_SPEED / speed;
+  if (speed > maxSpeed) {
+    const scale = maxSpeed / speed;
     ball.vx *= scale;
     ball.vy *= scale;
   }

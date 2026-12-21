@@ -122,7 +122,7 @@ function renderSetup() {
           </aside>
         </div>
       </section>
-      <footer class="footer"><span>魔球ピンボール</span><span>SKILLS: 1 / 2 / 3　•　SPACE TO LAUNCH</span></footer>
+      <footer class="footer"><span>魔球ピンボール</span><span>FLIPPERS: ← → / SPACE</span></footer>
     </main>`;
   drawStaticBoard(document.getElementById("setup-board"));
   const canvas = document.getElementById("draw-canvas");
@@ -443,6 +443,8 @@ function drawBoard(ctx, state, showEffects = true) {
   BUMPERS.forEach(object => bumper(ctx, object.x, object.y, object.r, object.color, String(object.score)));
   TARGETS.forEach(object => drawNumberedTarget(ctx, object, Boolean(state?.targetHits?.has(object.id))));
   drawWallPolygons(ctx, "guide");
+  drawFlipper(ctx, "left", state && flippers.left, "#55f3ff");
+  drawFlipper(ctx, "right", state && flippers.right, "#ff52da");
   if (state) {
     const balls = state.balls?.length ? state.balls : [state.ball];
     const now = performance.now();
@@ -650,7 +652,8 @@ function startGame() {
   game = {
     score: 0, ball: firstBall, balls: [firstBall], addedBalls: 0, timeToNextBall: BALL_SPAWN_INTERVAL,
     effects: [], skillEffects: [], trail: firstBall.trail, tableFlash: null, leaderBallId: firstBall.id,
-    cooldowns: [0, 0, 0], skillAnimation: null, hitLocks: new Set(), targetHits: new Set(), running: true
+    cooldowns: [0, 0, 0], skillAnimation: null, hitLocks: new Set(), targetHits: new Set(),
+    previousFlippers: { ...flippers }, running: true
   };
   screen = "play";
   renderPlay();
@@ -672,11 +675,12 @@ function renderPlay() {
       <div class="play-layout">
         <section class="table-panel"><div class="table-heading"><div><div class="eyebrow"><span>03</span> LET'S PLAY</div><h1>魔球を放て。</h1></div><div class="multiplier"><span>TABLE</span><b>07</b></div></div>
           <div class="game-canvas-wrap"><canvas id="game-board" width="${WIDTH}" height="${HEIGHT}" aria-label="ピンボールゲーム盤"></canvas><div class="canvas-score"><span>SCORE</span><b id="canvas-score">${game.score.toLocaleString()}</b></div><div class="launch-overlay" id="launch-overlay"><b>READY</b><span>LAUNCH BALL</span><button data-action="launch" aria-label="ボールを発射">↑</button><small>SPACE / 発射ボタン</small></div><div class="skill-flash" id="skill-flash">MAGIC ✦</div></div>
+          <div class="controls"><div class="flipper-controls"><button class="flip-control" data-flipper="left"><span>◀</span> LEFT <kbd>←</kbd></button><button class="flip-control" data-flipper="right">RIGHT <kbd>→</kbd><span>▶</span></button></div><div class="mobile-hint">フリッパーをタップしてボールを弾こう</div></div>
           <div class="skill-dock">${LABELS.map((label, i) => `<button class="skill-button" data-use-skill="${i}" style="--skill:${COLORS[i]}" disabled><span class="skill-label">${label}</span><span class="skill-name">SKILL ${label}</span><span class="skill-cooldown" id="cooldown-${i}">READY</span><i class="cooldown-bar" id="cooldown-bar-${i}"></i></button>`).join("")}</div>
         </section>
         <aside class="side-panel"><div class="panel-top"><span class="eyebrow"><span>✦</span> TABLE STATUS</span><span class="live-pill">● ACTIVE</span></div><div class="side-score"><small>RUN SCORE</small><b id="side-score">${game.score.toLocaleString()}</b><span>PTS</span></div><div class="side-divider"></div><h3>魔球スキル</h3><div class="side-skills">${LABELS.map((label, i) => `<div class="side-skill"><span style="color:${COLORS[i]}">${label}</span><div><b>スキル ${label}</b><small>CT ${[5, 10, 15][i]} SEC</small></div><div class="mini-path" id="mini-path-${i}"></div></div>`).join("")}</div><div class="score-note"><span>✧</span><p>スキルは発射済みの全ボールに同時発動。先頭球は描いた向き、他の球はランダムな向きで移動します。</p></div><button class="quit-button" data-action="end-game">ゲームを終了する <span>↗</span></button></aside>
       </div>
-      <footer class="footer"><span>魔球ピンボール <i>©</i> ARCADE</span><span>SPACE TO LAUNCH</span></footer>
+      <footer class="footer"><span>魔球ピンボール <i>©</i> ARCADE</span><span>FLIPPERS: ← → / SPACE TO LAUNCH</span></footer>
     </main>`;
   const canvas = document.getElementById("game-board");
   const ctx = canvas.getContext("2d");
@@ -692,8 +696,14 @@ function renderPlay() {
   });
   app.querySelector('[data-action="launch"]').addEventListener("click", launchBall);
   app.querySelectorAll("[data-use-skill]").forEach(button => button.addEventListener("click", () => useSkill(Number(button.dataset.useSkill))));
+  app.querySelectorAll("[data-flipper]").forEach(button => {
+    const side = button.dataset.flipper;
+    button.addEventListener("pointerdown", () => { flippers[side] = true; button.classList.add("pressed"); });
+    ["pointerup", "pointerleave", "pointercancel"].forEach(type => button.addEventListener(type, () => { flippers[side] = false; button.classList.remove("pressed"); }));
+  });
   app.querySelector('[data-action="end-game"]').addEventListener("click", finishGame);
   window.addEventListener("keydown", handleKeyDown);
+  window.addEventListener("keyup", handleKeyUp);
   previousTime = performance.now();
   updateBallCountUI();
   animationFrame = requestAnimationFrame(gameLoop);
@@ -721,11 +731,18 @@ function launchBallFromShooter(ball) {
 
 function handleKeyDown(event) {
   if (screen !== "play") return;
+  if (["ArrowLeft", "ArrowRight", " "].includes(event.key)) event.preventDefault();
+  if (event.key === "ArrowLeft" || event.key.toLowerCase() === "a") flippers.left = true;
+  if (event.key === "ArrowRight" || event.key.toLowerCase() === "d") flippers.right = true;
   if (event.key === " ") {
-    event.preventDefault();
     if (!game.ball.launched) launchBall();
   }
   if (["1", "2", "3"].includes(event.key)) useSkill(Number(event.key) - 1);
+}
+
+function handleKeyUp(event) {
+  if (event.key === "ArrowLeft" || event.key.toLowerCase() === "a") flippers.left = false;
+  if (event.key === "ArrowRight" || event.key.toLowerCase() === "d") flippers.right = false;
 }
 
 function useSkill(index) {
@@ -800,8 +817,10 @@ function gameLoop(now) {
 
 function updateGame(dt) {
   game.cooldowns = game.cooldowns.map(time => Math.max(0, time - dt));
+  const previousFlippers = game.previousFlippers;
   const activeBalls = game.balls.filter(ball => !ball.drained && ball.launched);
   if (!activeBalls.length) {
+    game.previousFlippers = { ...flippers };
     updateCooldownUI();
     return;
   }
@@ -817,11 +836,12 @@ function updateGame(dt) {
     if (ball.drained || !ball.launched) return;
     activateBall(ball);
     if (game.skillAnimation) updateSkill(dt);
-    else updateBallPhysics(dt);
+    else updateBallPhysics(dt, previousFlippers);
     ball.hitLocks = game.hitLocks;
     ball.trail = game.trail;
     ball.skillAnimation = game.skillAnimation;
   });
+  game.previousFlippers = { ...flippers };
   if (screen !== "play") return;
 
   collideBalls();
@@ -847,12 +867,24 @@ function activateBall(ball) {
   game.skillAnimation = ball.skillAnimation;
 }
 
-function updateBallPhysics(dt) {
+function updateBallPhysics(dt, previousFlippers = flippers) {
   const ball = game.ball;
   const substepCount = Math.max(1, Math.ceil(dt / MAX_PHYSICS_STEP));
   const step = dt / substepCount;
+  const previousPoses = {
+    left: flipperSegment("left", previousFlippers.left),
+    right: flipperSegment("right", previousFlippers.right)
+  };
+  const currentPoses = {
+    left: flipperSegment("left", flippers.left),
+    right: flipperSegment("right", flippers.right)
+  };
 
   for (let index = 0; index < substepCount; index++) {
+    const previousX = ball.x;
+    const previousY = ball.y;
+    const progressStart = index / substepCount;
+    const progressEnd = (index + 1) / substepCount;
     tickWallSoundCooldowns(ball, step);
     ball.vy += (ball.inLauncher ? 160 : 600) * step;
     ball.x += ball.vx * step;
@@ -874,6 +906,13 @@ function updateBallPhysics(dt) {
       collideBumpers();
       collideTargets();
       collideReturnGuides();
+      ["left", "right"].forEach(side => {
+        const startPose = interpolateFlipperPose(previousPoses[side], currentPoses[side], progressStart);
+        const endPose = interpolateFlipperPose(previousPoses[side], currentPoses[side], progressEnd);
+        collideFlipper(
+          side, flippers[side], previousX, previousY, startPose, endPose, step
+        );
+      });
     }
     if (!ball.inLauncher && hasClearedBottomDrain(ball)) {
       ball.drained = true;
@@ -1376,6 +1415,18 @@ function adjustBallPosition() {
     }
   });
   collideReturnGuides(ball);
+  ["left", "right"].forEach(side => {
+    const { pivotX, pivotY, endX, endY } = flipperSegment(side, false);
+    const dx = endX - pivotX, dy = endY - pivotY;
+    const t = Math.max(0, Math.min(1, ((ball.x - pivotX) * dx + (ball.y - pivotY) * dy) / (dx * dx + dy * dy)));
+    const closestX = pivotX + t * dx, closestY = pivotY + t * dy;
+    const offsetX = ball.x - closestX, offsetY = ball.y - closestY;
+    const distance = Math.hypot(offsetX, offsetY);
+    if (distance > 0 && distance < ball.r + FLIPPER_COLLISION_RADIUS) {
+      ball.x = closestX + offsetX / distance * (ball.r + FLIPPER_COLLISION_RADIUS + 1);
+      ball.y = closestY + offsetY / distance * (ball.r + FLIPPER_COLLISION_RADIUS + 1);
+    }
+  });
   collideTableWalls(ball);
   ball.vx = 0; ball.vy = 120;
 }
@@ -1399,6 +1450,7 @@ function finishGame() {
 function renderResult() {
   cancelAnimationFrame(animationFrame);
   window.removeEventListener("keydown", handleKeyDown);
+  window.removeEventListener("keyup", handleKeyUp);
   app.innerHTML = `
     <main class="shell result-shell"><header class="topbar"><a class="brand" href="#"><span class="brand-icon">✳</span><span><b>魔球ピンボール</b><small>NEON SKILL PINBALL</small></span></a><div class="top-status"><span class="live-dot"></span> GAME OVER</div></header>
       <section class="result-card"><div class="result-decoration">✦</div><div class="eyebrow"><span>04</span> RUN COMPLETE</div><h1>ナイスプレイ。</h1><p class="result-subtitle">魔球の軌跡がピンボール台を駆け抜けた。</p>

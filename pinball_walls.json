@@ -1,0 +1,775 @@
+{
+  "schemaVersion": 1,
+  "coordinateSystem": {
+    "width": 1536,
+    "height": 2048,
+    "unit": "source_image_pixel",
+    "origin": "top-left",
+    "xDirection": "right",
+    "yDirection": "down",
+    "scaleMode": "uniform",
+    "preserveAspectRatio": true
+  },
+  "polygons": [
+    {
+      "id": "top_arch",
+      "kind": "wall",
+      "closed": true,
+      "solid": true,
+      "vertices": [
+        [
+          0,
+          0
+        ],
+        [
+          1536,
+          0
+        ],
+        [
+          1536,
+          159.5
+        ],
+        [
+          1533.5,
+          160
+        ],
+        [
+          1501.5,
+          146
+        ],
+        [
+          1457.5,
+          130
+        ],
+        [
+          1364.5,
+          102
+        ],
+        [
+          1280.5,
+          82
+        ],
+        [
+          1171.5,
+          62
+        ],
+        [
+          1056.5,
+          47
+        ],
+        [
+          952.5,
+          38
+        ],
+        [
+          846.5,
+          33
+        ],
+        [
+          744.5,
+          32
+        ],
+        [
+          659.5,
+          34
+        ],
+        [
+          542.5,
+          41
+        ],
+        [
+          420.5,
+          54
+        ],
+        [
+          328.5,
+          68
+        ],
+        [
+          228.5,
+          88
+        ],
+        [
+          149.5,
+          108
+        ],
+        [
+          78.5,
+          130
+        ],
+        [
+          0,
+          160
+        ]
+      ]
+    },
+    {
+      "id": "upper_left_island",
+      "kind": "wall",
+      "closed": true,
+      "solid": true,
+      "vertices": [
+        [
+          157,
+          229.5
+        ],
+        [
+          159,
+          229.5
+        ],
+        [
+          158,
+          231.5
+        ],
+        [
+          194,
+          270.5
+        ],
+        [
+          278,
+          369.5
+        ],
+        [
+          277,
+          569.5
+        ],
+        [
+          273.5,
+          572
+        ],
+        [
+          270.5,
+          570
+        ],
+        [
+          255.5,
+          579
+        ],
+        [
+          237.5,
+          585
+        ],
+        [
+          214.5,
+          587
+        ],
+        [
+          195.5,
+          584
+        ],
+        [
+          171.5,
+          574
+        ],
+        [
+          153.5,
+          561
+        ],
+        [
+          139,
+          546.5
+        ],
+        [
+          120,
+          519.5
+        ],
+        [
+          107,
+          492.5
+        ],
+        [
+          96,
+          456.5
+        ],
+        [
+          90,
+          416.5
+        ],
+        [
+          90,
+          372.5
+        ],
+        [
+          94,
+          342.5
+        ],
+        [
+          100,
+          317.5
+        ],
+        [
+          109,
+          292.5
+        ],
+        [
+          124,
+          263.5
+        ],
+        [
+          138,
+          244.5
+        ],
+        [
+          150.5,
+          232
+        ]
+      ]
+    },
+    {
+      "id": "right_wall",
+      "kind": "wall",
+      "closed": true,
+      "solid": true,
+      "vertices": [
+        [
+          1357,
+          279.5
+        ],
+        [
+          1536,
+          280.5
+        ],
+        [
+          1536,
+          1195
+        ],
+        [
+          1341,
+          1093.5
+        ],
+        [
+          1342.5,
+          1089
+        ],
+        [
+          1347.5,
+          1089
+        ],
+        [
+          1357.5,
+          1084
+        ],
+        [
+          1503,
+          1034.5
+        ],
+        [
+          1503,
+          558.5
+        ],
+        [
+          1510,
+          539.5
+        ],
+        [
+          1515,
+          512.5
+        ],
+        [
+          1515,
+          492.5
+        ],
+        [
+          1511,
+          472.5
+        ],
+        [
+          1503,
+          456.5
+        ],
+        [
+          1486.5,
+          441
+        ],
+        [
+          1473.5,
+          435
+        ],
+        [
+          1454.5,
+          433
+        ],
+        [
+          1450.5,
+          430
+        ],
+        [
+          1383.5,
+          430
+        ],
+        [
+          1377,
+          424.5
+        ],
+        [
+          1358,
+          298.5
+        ],
+        [
+          1354,
+          284.5
+        ]
+      ]
+    },
+    {
+      "id": "left_wall",
+      "kind": "wall",
+      "closed": true,
+      "solid": true,
+      "vertices": [
+        [
+          0,
+          415.5
+        ],
+        [
+          109,
+          722.5
+        ],
+        [
+          109,
+          770.5
+        ],
+        [
+          105.5,
+          771
+        ],
+        [
+          99,
+          780.5
+        ],
+        [
+          99,
+          831.5
+        ],
+        [
+          102,
+          849.5
+        ],
+        [
+          101,
+          949.5
+        ],
+        [
+          103.5,
+          954
+        ],
+        [
+          108,
+          954.5
+        ],
+        [
+          99.5,
+          960
+        ],
+        [
+          1.5,
+          998
+        ],
+        [
+          0,
+          997.5
+        ]
+      ]
+    },
+    {
+      "id": "left_lower_guide",
+      "kind": "guide",
+      "closed": true,
+      "solid": true,
+      "vertices": [
+        [
+          127,
+          1349.5
+        ],
+        [
+          129.5,
+          1349
+        ],
+        [
+          132,
+          1352.5
+        ],
+        [
+          132,
+          1509.5
+        ],
+        [
+          149.5,
+          1525
+        ],
+        [
+          155.5,
+          1529
+        ],
+        [
+          172.5,
+          1544
+        ],
+        [
+          178.5,
+          1548
+        ],
+        [
+          212.5,
+          1577
+        ],
+        [
+          218.5,
+          1581
+        ],
+        [
+          229.5,
+          1591
+        ],
+        [
+          235.5,
+          1595
+        ],
+        [
+          252.5,
+          1610
+        ],
+        [
+          258.5,
+          1614
+        ],
+        [
+          269.5,
+          1624
+        ],
+        [
+          275.5,
+          1628
+        ],
+        [
+          292.5,
+          1643
+        ],
+        [
+          333.5,
+          1676
+        ],
+        [
+          340,
+          1682.5
+        ],
+        [
+          343,
+          1687.5
+        ],
+        [
+          342.5,
+          1689
+        ],
+        [
+          336.5,
+          1687
+        ],
+        [
+          331.5,
+          1684
+        ],
+        [
+          314.5,
+          1669
+        ],
+        [
+          308.5,
+          1665
+        ],
+        [
+          211.5,
+          1584
+        ],
+        [
+          171.5,
+          1552
+        ],
+        [
+          131.5,
+          1518
+        ],
+        [
+          127.5,
+          1518
+        ],
+        [
+          125,
+          1515.5
+        ],
+        [
+          125,
+          1513.5
+        ],
+        [
+          122,
+          1509.5
+        ],
+        [
+          121,
+          1505.5
+        ],
+        [
+          125,
+          1504.5
+        ],
+        [
+          125,
+          1351.5
+        ]
+      ]
+    },
+    {
+      "id": "right_lower_guide",
+      "kind": "guide",
+      "closed": true,
+      "solid": true,
+      "vertices": [
+        [
+          1406,
+          1349.5
+        ],
+        [
+          1408.5,
+          1349
+        ],
+        [
+          1411,
+          1351.5
+        ],
+        [
+          1411,
+          1504.5
+        ],
+        [
+          1415,
+          1505.5
+        ],
+        [
+          1415,
+          1507.5
+        ],
+        [
+          1412,
+          1511.5
+        ],
+        [
+          1411,
+          1515.5
+        ],
+        [
+          1408.5,
+          1518
+        ],
+        [
+          1404.5,
+          1518
+        ],
+        [
+          1364.5,
+          1552
+        ],
+        [
+          1358.5,
+          1556
+        ],
+        [
+          1244.5,
+          1651
+        ],
+        [
+          1221.5,
+          1669
+        ],
+        [
+          1204.5,
+          1684
+        ],
+        [
+          1199.5,
+          1687
+        ],
+        [
+          1193.5,
+          1689
+        ],
+        [
+          1193,
+          1687.5
+        ],
+        [
+          1196,
+          1682.5
+        ],
+        [
+          1202.5,
+          1676
+        ],
+        [
+          1243.5,
+          1643
+        ],
+        [
+          1260.5,
+          1628
+        ],
+        [
+          1266.5,
+          1624
+        ],
+        [
+          1277.5,
+          1614
+        ],
+        [
+          1283.5,
+          1610
+        ],
+        [
+          1294.5,
+          1600
+        ],
+        [
+          1300.5,
+          1596
+        ],
+        [
+          1357.5,
+          1548
+        ],
+        [
+          1363.5,
+          1544
+        ],
+        [
+          1380.5,
+          1529
+        ],
+        [
+          1386.5,
+          1525
+        ],
+        [
+          1404,
+          1509.5
+        ],
+        [
+          1404,
+          1352.5
+        ]
+      ]
+    },
+    {
+      "id": "bottom_left_wall",
+      "kind": "wall",
+      "closed": true,
+      "solid": true,
+      "vertices": [
+        [
+          0,
+          1607.5
+        ],
+        [
+          29.5,
+          1630
+        ],
+        [
+          535,
+          2048
+        ],
+        [
+          0,
+          2048
+        ]
+      ]
+    },
+    {
+      "id": "bottom_right_wall",
+      "kind": "wall",
+      "closed": true,
+      "solid": true,
+      "vertices": [
+        [
+          1536,
+          1607.5
+        ],
+        [
+          1536,
+          2048
+        ],
+        [
+          1001,
+          2048
+        ]
+      ]
+    }
+  ],
+  "containment": {
+    "description": "Invisible side/top boundaries prevent unintended exits through the lateral edges of the image. Do not draw these segments or add a bottom boundary. They do not connect the upper-left island to any wall.",
+    "segments": [
+      {
+        "id": "left_screen_edge",
+        "from": [
+          0,
+          0
+        ],
+        "to": [
+          0,
+          2048
+        ]
+      },
+      {
+        "id": "right_screen_edge",
+        "from": [
+          1536,
+          0
+        ],
+        "to": [
+          1536,
+          2048
+        ]
+      },
+      {
+        "id": "top_screen_edge",
+        "from": [
+          0,
+          0
+        ],
+        "to": [
+          1536,
+          0
+        ]
+      }
+    ]
+  },
+  "drain": {
+    "id": "bottom_drain",
+    "from": [
+      535,
+      2048
+    ],
+    "to": [
+      1001,
+      2048
+    ],
+    "width": 466,
+    "solid": false,
+    "gameOverCondition": "ball.center.y - ball.radius > 2048 (source coordinates); trigger once when ball is fully below field after passing the opening. No collision segment across the opening."
+  },
+  "upperLeftPassage": {
+    "islandId": "upper_left_island",
+    "minGapToLeftWallApproxPx": 74,
+    "minGapToTopWallApproxPx": 118,
+    "recommendedBallDiameterPx": 60,
+    "estimatedOriginalGrayBallDiameterPx": 62,
+    "keepIslandDisconnected": true
+  },
+  "implementationNotes": [
+    "Use polygon vertices as the single source of truth for SVG/Canvas rendering and collisions. Each polygon is a separate closed solid.",
+    "Use static edge chains around the polygons or concave polygon decomposition, not a convex hull. Do not smooth, mirror or join polygons.",
+    "Guide polygons are narrow original black lines near the lower flippers; retain their positions and use the same shape for collision.",
+    "Use uniform scaling (same factor for X/Y, including ball radius and containment segments).",
+    "Circle vs segment collision with continuous detection or adequate substeps to prevent tunneling; apply only on the playable-facing boundary.",
+    "Ignore all non-black colored objects and transparent pixels."
+  ]
+}

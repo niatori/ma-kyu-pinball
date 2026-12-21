@@ -10,7 +10,11 @@ const MAX_SKILL_SCALE = 2.4;
 const MAX_BALL_SPEED = 760;
 const MAX_ADDED_BALLS = 30;
 const BALL_SPAWN_INTERVAL = 10;
-const BALL_RADIUS = 12;
+const WALL_SOURCE_WIDTH = 1536;
+const WALL_SOURCE_HEIGHT = 2048;
+const WALL_SCALE = HEIGHT / WALL_SOURCE_HEIGHT;
+const WALL_FIELD_WIDTH = WALL_SOURCE_WIDTH * WALL_SCALE;
+const BALL_RADIUS = 30 * WALL_SCALE;
 const FLIPPER_Y = 816;
 const FLIPPER_LENGTH = 102;
 const FLIPPER_COLLISION_RADIUS = 10.5;
@@ -22,17 +26,9 @@ const RIGHT_FLIPPER_PIVOT = 530;
 const LAUNCHER_LEFT = 760;
 const LAUNCHER_RIGHT = 798;
 const LAUNCHER_CENTER = (LAUNCHER_LEFT + LAUNCHER_RIGHT) / 2;
-const PLAYFIELD_RIGHT = 750;
-const LOWER_GUARD_END = PLAYFIELD_RIGHT - 10;
+const PLAYFIELD_RIGHT = WALL_FIELD_WIDTH;
 const LAUNCHER_EXIT_Y = 250;
-const GAME_OVER_Y = 990;
-const DRAIN_HOLE = { x: 400, y: 875, radius: 27 };
-const INNER_WALL = [
-  { x: 78, y: 112 }, { x: 138, y: 180 }, { x: 138, y: 284 },
-  { x: 116, y: 298 }, { x: 88, y: 286 }, { x: 67, y: 263 },
-  { x: 51, y: 231 }, { x: 45, y: 194 }, { x: 50, y: 157 }, { x: 62, y: 130 }
-];
-const RETURN_GUIDES = ["left", "right"].map(createReturnGuide);
+const GAME_OVER_Y = HEIGHT + BALL_RADIUS;
 const LABELS = ["A", "B", "C"];
 const COLORS = ["#55f3ff", "#ff52da", "#b8ff65"];
 const STORAGE = "ma-kyu-pinball-v1";
@@ -42,6 +38,7 @@ let strokes = [[], [], []];
 let activeStroke = 0;
 let drawing = false;
 let game = null;
+let wallGeometry = null;
 let animationFrame = 0;
 let previousTime = 0;
 let audioContext = null;
@@ -52,30 +49,6 @@ let flippers = { left: false, right: false };
 let savedTotals = loadTotals();
 let activeTotalKey = "";
 let nextBallId = 0;
-
-function createReturnGuide(side) {
-  const mirror = x => side === "left" ? x : WIDTH - x;
-  const points = [];
-  const curves = side === "left"
-    ? [
-      [[82, 692], [117, 731], [178, 758]],
-      [[178, 758], [220, 790], [270, 816]]
-    ]
-    : [
-      [[178, 758], [220, 790], [270, 816]]
-    ];
-  curves.forEach(([start, control, end]) => {
-    for (let step = points.length ? 1 : 0; step <= 12; step++) {
-      const t = step / 12;
-      const inverse = 1 - t;
-      points.push({
-        x: mirror(inverse * inverse * start[0] + 2 * inverse * t * control[0] + t * t * end[0]),
-        y: inverse * inverse * start[1] + 2 * inverse * t * control[1] + t * t * end[1]
-      });
-    }
-  });
-  return points;
-}
 
 function loadTotals() {
   try {
@@ -294,53 +267,93 @@ function drawStaticBoard(canvas) {
   drawBoard(ctx, null, false);
 }
 
+async function loadWallGeometry() {
+  const response = await fetch("./pinball_walls.json");
+  if (!response.ok) throw new Error(`Wall design request failed: ${response.status}`);
+  const design = await response.json();
+  if (
+    !design ||
+    design.coordinateSystem?.width !== WALL_SOURCE_WIDTH ||
+    design.coordinateSystem?.height !== WALL_SOURCE_HEIGHT ||
+    !Array.isArray(design.polygons) ||
+    !Array.isArray(design.containment?.segments) ||
+    !Array.isArray(design.drain?.from) ||
+    !Array.isArray(design.drain?.to) ||
+    design.drain.solid !== false ||
+    !Number.isFinite(design.drain.width)
+  ) {
+    throw new Error("Wall design JSON does not match the required coordinate schema.");
+  }
+
+  const scalePoint = point => {
+    if (!Array.isArray(point) || point.length !== 2 || !point.every(Number.isFinite)) {
+      throw new Error("Wall design contains an invalid vertex.");
+    }
+    return { x: point[0] * WALL_SCALE, y: point[1] * WALL_SCALE };
+  };
+  const polygons = design.polygons.map(polygon => {
+    if (!polygon || !polygon.closed || !polygon.solid ||
+      !["wall", "guide"].includes(polygon.kind) ||
+      !Array.isArray(polygon.vertices) || polygon.vertices.length < 3) {
+      throw new Error(`Wall design polygon is invalid: ${polygon?.id || "unknown"}`);
+    }
+    const vertices = polygon.vertices.map(scalePoint);
+    const area = signedPolygonArea(vertices);
+    if (!Number.isFinite(area) || Math.abs(area) < 1e-8) {
+      throw new Error(`Wall design polygon has no area: ${polygon.id || "unknown"}`);
+    }
+    return { id: polygon.id, kind: polygon.kind, vertices, area };
+  });
+  const containment = design.containment.segments.map(segment => ({
+    id: segment.id,
+    from: scalePoint(segment.from),
+    to: scalePoint(segment.to)
+  }));
+  const drain = {
+    left: scalePoint(design.drain.from).x,
+    right: scalePoint(design.drain.to).x
+  };
+  if (drain.right - drain.left !== design.drain.width * WALL_SCALE) {
+    throw new Error("Wall design drain width does not match its vertices.");
+  }
+  wallGeometry = { polygons, containment, drain };
+}
+
+function signedPolygonArea(vertices) {
+  let area = 0;
+  for (let i = 0; i < vertices.length; i++) {
+    const current = vertices[i], next = vertices[(i + 1) % vertices.length];
+    area += current.x * next.y - next.x * current.y;
+  }
+  return area / 2;
+}
+
+function drawWallPolygons(ctx, kind) {
+  wallGeometry.polygons.forEach(polygon => {
+    if (polygon.kind !== kind) return;
+    ctx.beginPath();
+    ctx.moveTo(polygon.vertices[0].x, polygon.vertices[0].y);
+    for (let i = 1; i < polygon.vertices.length; i++) {
+      ctx.lineTo(polygon.vertices[i].x, polygon.vertices[i].y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = "#000000";
+    ctx.fill();
+  });
+}
+
 function drawBoard(ctx, state, showEffects = true) {
   ctx.clearRect(0, 0, WIDTH, HEIGHT);
   const bg = ctx.createLinearGradient(0, 0, WIDTH, HEIGHT);
   bg.addColorStop(0, "#0b111c"); bg.addColorStop(.55, "#111a27"); bg.addColorStop(1, "#080d16");
   ctx.fillStyle = bg; ctx.fillRect(0, 0, WIDTH, HEIGHT);
   ctx.save();
-  ctx.beginPath();
-  ctx.moveTo(82, 54);
-  ctx.quadraticCurveTo(400, 18, 690, 54);
-  ctx.quadraticCurveTo(730, 58, PLAYFIELD_RIGHT, 110);
-  ctx.lineTo(PLAYFIELD_RIGHT, 212);
-  ctx.quadraticCurveTo(741, 221, 735, 238);
-  ctx.lineTo(735, 262);
-  ctx.quadraticCurveTo(741, 279, PLAYFIELD_RIGHT, 286);
-  ctx.lineTo(PLAYFIELD_RIGHT, 514);
-  ctx.quadraticCurveTo(PLAYFIELD_RIGHT, 540, 715, 548);
-  ctx.lineTo(660, 575);
-  ctx.lineTo(PLAYFIELD_RIGHT, 620);
-  ctx.lineTo(PLAYFIELD_RIGHT, 758);
-  ctx.lineTo(400, 984);
-  ctx.lineTo(54, 758);
-  ctx.lineTo(54, 478);
-  ctx.lineTo(22, 370);
-  ctx.quadraticCurveTo(6, 300, 22, 225);
-  ctx.lineTo(0, 142);
-  ctx.quadraticCurveTo(0, 82, 82, 54);
-  ctx.closePath();
-  ctx.fillStyle = "#101b28"; ctx.fill();
-  ctx.strokeStyle = "#03070d"; ctx.lineWidth = 16; ctx.stroke();
-  ctx.strokeStyle = "#55f3ff"; ctx.lineWidth = 3; ctx.shadowColor = "#27dfff"; ctx.shadowBlur = 22; ctx.stroke(); ctx.shadowBlur = 0;
-  ctx.beginPath();
-  ctx.moveTo(78, 112);
-  ctx.lineTo(138, 180);
-  ctx.lineTo(138, 284);
-  ctx.quadraticCurveTo(113, 308, 82, 286);
-  ctx.quadraticCurveTo(43, 255, 45, 196);
-  ctx.quadraticCurveTo(45, 144, 78, 112);
-  ctx.closePath();
-  ctx.fillStyle = "#03070d"; ctx.fill();
-  ctx.strokeStyle = "#52677b"; ctx.lineWidth = 3; ctx.stroke();
-  ctx.strokeStyle = "rgba(85,243,255,.55)"; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(64, 273); ctx.quadraticCurveTo(29, 217, 54, 158); ctx.stroke();
   ctx.strokeStyle = "rgba(85,243,255,.14)"; ctx.lineWidth = 1;
   for (let i = 1; i < 10; i++) {
     const y = 70 + i * 82, inset = (y - 48) * .05;
     ctx.beginPath(); ctx.moveTo(92 + inset, y); ctx.lineTo(PLAYFIELD_RIGHT - 12, y); ctx.stroke();
   }
+  drawWallPolygons(ctx, "wall");
   ctx.fillStyle = "#09101a";
   ctx.beginPath();
   ctx.moveTo(LAUNCHER_LEFT, 286);
@@ -385,18 +398,9 @@ function drawBoard(ctx, state, showEffects = true) {
   for (let i = 0; i < 3; i++) {
     ctx.beginPath(); ctx.arc(215 + i * 180, 130, 11, 0, Math.PI * 2); ctx.fillStyle = i === 1 ? "#ff52da" : "#55f3ff"; ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 13; ctx.fill(); ctx.shadowBlur = 0;
   }
-  ctx.strokeStyle = "#395064"; ctx.lineWidth = 6; ctx.lineCap = "round";
-  RETURN_GUIDES.forEach(points => {
-    ctx.beginPath();
-    points.forEach((point, index) => index ? ctx.lineTo(point.x, point.y) : ctx.moveTo(point.x, point.y));
-    ctx.stroke();
-  });
+  drawWallPolygons(ctx, "guide");
   drawFlipper(ctx, "left", state && flippers.left, "#55f3ff");
   drawFlipper(ctx, "right", state && flippers.right, "#ff52da");
-  ctx.strokeStyle = "#52677b"; ctx.lineWidth = 4;
-  ctx.beginPath(); ctx.moveTo(70, 862); ctx.lineTo(370, 862); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(430, 862); ctx.lineTo(LOWER_GUARD_END, 862); ctx.stroke();
-  drawDrainHole(ctx);
   if (state) {
     const balls = state.balls?.length ? state.balls : [state.ball];
     const now = performance.now();
@@ -562,20 +566,6 @@ function drawFlipper(ctx, side, active, color) {
   ctx.lineWidth = 5; ctx.strokeStyle = gradient; ctx.stroke();
   ctx.beginPath(); ctx.arc(pivotX, pivotY, 13, 0, Math.PI * 2); ctx.fillStyle = "#e9fcff"; ctx.fill();
   ctx.beginPath(); ctx.arc(endX, endY, 5, 0, Math.PI * 2); ctx.fillStyle = color; ctx.shadowColor = color; ctx.shadowBlur = 14; ctx.fill(); ctx.shadowBlur = 0;
-}
-
-function drawDrainHole(ctx) {
-  const { x, y, radius } = DRAIN_HOLE;
-  ctx.beginPath();
-  ctx.ellipse(x, y, radius + 7, radius * .62 + 5, 0, 0, Math.PI * 2);
-  ctx.fillStyle = "#263b49";
-  ctx.fill();
-  ctx.strokeStyle = "#7895a5"; ctx.lineWidth = 3; ctx.stroke();
-  ctx.beginPath();
-  ctx.ellipse(x, y, radius, radius * .62, 0, 0, Math.PI * 2);
-  const gradient = ctx.createRadialGradient(x, y - 3, 1, x, y, radius);
-  gradient.addColorStop(0, "#020408"); gradient.addColorStop(1, "#101820");
-  ctx.fillStyle = gradient; ctx.fill();
 }
 
 function flipperSegment(side, active) {
@@ -863,8 +853,7 @@ function updateBallPhysics(dt, previousFlippers = flippers) {
         );
       });
     }
-    if (!ball.inLauncher && collideDrainHole(ball)) return;
-    if (!ball.inLauncher && ball.y >= GAME_OVER_Y) {
+    if (!ball.inLauncher && hasClearedBottomDrain(ball)) {
       ball.drained = true;
       return;
     }
@@ -886,132 +875,115 @@ function playWallImpact(ball, surface, impactSpeed) {
 }
 
 function collideTableWalls(ball) {
-  const y = ball.y;
-  let leftWall, leftSlope = 0;
-  if (y < 142) {
-    leftWall = Math.max(0, 82 - (y - 54) * 82 / 88);
-    leftSlope = -82 / 88;
-  } else if (y < 225) {
-    leftWall = (y - 142) * 22 / 83;
-    leftSlope = 22 / 83;
-  } else if (y < 370) {
-    leftWall = 22;
-  } else if (y < 478) {
-    leftWall = 22 + (y - 370) * 32 / 108;
-    leftSlope = 32 / 108;
-  } else if (y < 758) {
-    leftWall = 54;
-  }
+  collideWallPolygons(ball, "wall");
+  collideContainmentEdges(ball);
+}
 
-  if (y >= 758) {
-    const slope = 346 / 226;
-    const boundary = 54 + (y - 758) * slope;
-    resolveTableWall(ball, boundary, slope, "left-lower-wall");
-  } else {
-    resolveTableWall(ball, leftWall, leftSlope, "left-wall");
-  }
+function collideReturnGuides(ball = game.ball) {
+  collideWallPolygons(ball, "guide");
+}
 
-  let rightWall = PLAYFIELD_RIGHT, rightSlope = 0;
-  if (y >= 54 && y < 110) {
-    rightWall = 690 + (y - 54) * 60 / 56;
-    rightSlope = 60 / 56;
-  } else if (y >= 514 && y < 548) {
-    rightWall = 750 - (y - 514) * 35 / 34;
-    rightSlope = -35 / 34;
-  } else if (y >= 548 && y < 575) {
-    rightWall = 715 - (y - 548) * 55 / 27;
-    rightSlope = -55 / 27;
-  } else if (y >= 575 && y < 620) {
-    rightWall = 660 + (y - 575) * 90 / 45;
-    rightSlope = 90 / 45;
-  } else if (y >= 758) {
-    const slope = -350 / 226;
-    rightWall = PLAYFIELD_RIGHT + (y - 758) * slope;
-    rightSlope = slope;
-  }
-  resolveTableWall(ball, rightWall, rightSlope, y >= 758 ? "right-lower-wall" : "right-wall", true);
-  collideInnerWall(ball);
-
-  if (ball.x >= 82 && ball.x <= 690) {
-    const roof = 18 + .00036 * (ball.x - 400) ** 2;
-    const slope = .00072 * (ball.x - 400);
-    const nx = slope / Math.hypot(slope, 1);
-    const ny = 1 / Math.hypot(slope, 1);
-    const distance = (ball.y - roof) * ny;
-    if (distance < ball.r) {
-      const correction = ball.r - distance;
-      ball.x -= nx * correction;
-      ball.y += ny * correction;
-      const normalSpeed = ball.vx * -nx + ball.vy * ny;
-      if (normalSpeed < 0) {
-        ball.vx += 1.84 * normalSpeed * nx;
-        ball.vy -= 1.84 * normalSpeed * ny;
-        playWallImpact(ball, "top-wall", -normalSpeed);
-      }
-    }
+function collideWallPolygons(ball, kind) {
+  if (!wallGeometry) return;
+  for (let pass = 0; pass < 2; pass++) {
+    let corrected = false;
+    wallGeometry.polygons.forEach(polygon => {
+      if (polygon.kind === kind && collideWallPolygon(ball, polygon)) corrected = true;
+    });
+    if (!corrected) break;
   }
 }
 
-function resolveTableWall(ball, boundary, slope, surface, rightSide = false) {
-  if (!Number.isFinite(boundary)) return;
-  const length = Math.hypot(1, slope);
-  const nx = (rightSide ? -1 : 1) / length;
-  const ny = (rightSide ? slope : -slope) / length;
-  const distance = rightSide
-    ? (boundary - ball.x) * -nx
-    : (ball.x - boundary) * nx;
-  if (distance >= ball.r) return;
-  const correction = ball.r - distance;
+function isCanvasEdge(start, end) {
+  const epsilon = 1e-7;
+  return (
+    (Math.abs(start.x) < epsilon && Math.abs(end.x) < epsilon) ||
+    (Math.abs(start.x - PLAYFIELD_RIGHT) < epsilon && Math.abs(end.x - PLAYFIELD_RIGHT) < epsilon) ||
+    (Math.abs(start.y) < epsilon && Math.abs(end.y) < epsilon) ||
+    (Math.abs(start.y - HEIGHT) < epsilon && Math.abs(end.y - HEIGHT) < epsilon)
+  );
+}
+
+function isPointInsidePolygon(x, y, vertices) {
+  let inside = false;
+  for (let i = 0, j = vertices.length - 1; i < vertices.length; j = i++) {
+    const current = vertices[i], previous = vertices[j];
+    if ((current.y > y) !== (previous.y > y) &&
+      x < (previous.x - current.x) * (y - current.y) / (previous.y - current.y) + current.x) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+function collideWallPolygon(ball, polygon) {
+  const inside = isPointInsidePolygon(ball.x, ball.y, polygon.vertices);
+  let nearest = null;
+  for (let i = 0; i < polygon.vertices.length; i++) {
+    const start = polygon.vertices[i], end = polygon.vertices[(i + 1) % polygon.vertices.length];
+    if (isCanvasEdge(start, end)) continue;
+    const dx = end.x - start.x, dy = end.y - start.y;
+    const lengthSquared = dx * dx + dy * dy;
+    if (!lengthSquared) continue;
+    const t = Math.max(0, Math.min(1, ((ball.x - start.x) * dx + (ball.y - start.y) * dy) / lengthSquared));
+    const x = start.x + t * dx, y = start.y + t * dy;
+    const distance = Math.hypot(ball.x - x, ball.y - y);
+    if (!nearest || distance < nearest.distance) nearest = { x, y, distance, dx, dy };
+  }
+  if (!nearest || (!inside && nearest.distance >= ball.r)) return false;
+
+  let nx, ny;
+  if (inside || nearest.distance < 1e-7) {
+    const length = Math.hypot(nearest.dx, nearest.dy);
+    const direction = polygon.area > 0 ? 1 : -1;
+    nx = direction * nearest.dy / length;
+    ny = -direction * nearest.dx / length;
+  } else {
+    nx = (ball.x - nearest.x) / nearest.distance;
+    ny = (ball.y - nearest.y) / nearest.distance;
+  }
+  const correction = (inside ? nearest.distance + ball.r : ball.r - nearest.distance) + .01;
   ball.x += nx * correction;
   ball.y += ny * correction;
   const normalSpeed = ball.vx * nx + ball.vy * ny;
   if (normalSpeed < 0) {
     ball.vx -= 1.84 * normalSpeed * nx;
     ball.vy -= 1.84 * normalSpeed * ny;
-    playWallImpact(ball, surface, -normalSpeed);
+    playWallImpact(ball, `wall-${polygon.id}`, -normalSpeed);
   }
+  return true;
 }
 
-function collideInnerWall(ball) {
-  const center = INNER_WALL.reduce((sum, point) => ({ x: sum.x + point.x / INNER_WALL.length, y: sum.y + point.y / INNER_WALL.length }), { x: 0, y: 0 });
-  let nearest = null;
-  for (let i = 0; i < INNER_WALL.length; i++) {
-    const start = INNER_WALL[i], end = INNER_WALL[(i + 1) % INNER_WALL.length];
-    const dx = end.x - start.x, dy = end.y - start.y;
-    const t = Math.max(0, Math.min(1, ((ball.x - start.x) * dx + (ball.y - start.y) * dy) / (dx * dx + dy * dy)));
-    const x = start.x + t * dx, y = start.y + t * dy;
-    const distance = Math.hypot(ball.x - x, ball.y - y);
-    if (!nearest || distance < nearest.distance) nearest = { x, y, distance, dx, dy };
-  }
-  if (!nearest || nearest.distance >= ball.r) return;
-  let nx = ball.x - nearest.x, ny = ball.y - nearest.y;
-  if (nearest.distance > 1e-6) {
-    nx /= nearest.distance; ny /= nearest.distance;
-  } else {
-    const length = Math.hypot(nearest.dx, nearest.dy);
-    nx = -nearest.dy / length; ny = nearest.dx / length;
-    const midpointX = nearest.x, midpointY = nearest.y;
-    if ((midpointX - center.x) * nx + (midpointY - center.y) * ny < 0) {
+function collideContainmentEdges(ball) {
+  if (!wallGeometry) return;
+  wallGeometry.containment.forEach(segment => {
+    const dx = segment.to.x - segment.from.x, dy = segment.to.y - segment.from.y;
+    const length = Math.hypot(dx, dy);
+    let nx = -dy / length, ny = dx / length;
+    const midpointX = (segment.from.x + segment.to.x) / 2;
+    const midpointY = (segment.from.y + segment.to.y) / 2;
+    if ((WALL_FIELD_WIDTH / 2 - midpointX) * nx + (HEIGHT / 2 - midpointY) * ny < 0) {
       nx = -nx; ny = -ny;
     }
-  }
-  const correction = ball.r - nearest.distance;
-  ball.x += nx * correction; ball.y += ny * correction;
-  const normalSpeed = ball.vx * nx + ball.vy * ny;
-  if (normalSpeed < 0) {
-    ball.vx -= 1.84 * normalSpeed * nx;
-    ball.vy -= 1.84 * normalSpeed * ny;
-    playWallImpact(ball, "inner-wall", -normalSpeed);
-  }
+    const distance = (ball.x - segment.from.x) * nx + (ball.y - segment.from.y) * ny;
+    if (distance >= ball.r) return;
+    const correction = ball.r - distance + .01;
+    ball.x += nx * correction;
+    ball.y += ny * correction;
+    const normalSpeed = ball.vx * nx + ball.vy * ny;
+    if (normalSpeed < 0) {
+      ball.vx -= 1.84 * normalSpeed * nx;
+      ball.vy -= 1.84 * normalSpeed * ny;
+      playWallImpact(ball, segment.id, -normalSpeed);
+    }
+  });
 }
 
-function collideDrainHole(ball) {
-  const dx = (ball.x - DRAIN_HOLE.x) / (DRAIN_HOLE.radius + ball.r * .5);
-  const dy = (ball.y - DRAIN_HOLE.y) / (DRAIN_HOLE.radius * .62 + ball.r * .4);
-  if (dx * dx + dy * dy > 1) return false;
-  ball.drained = true;
-  ball.skillAnimation = null;
-  return true;
+function hasClearedBottomDrain(ball) {
+  return wallGeometry &&
+    ball.y - ball.r > HEIGHT &&
+    ball.x > wallGeometry.drain.left + ball.r &&
+    ball.x < wallGeometry.drain.right - ball.r;
 }
 
 function spawnExtraBall() {
@@ -1104,43 +1076,6 @@ function collideTargets() {
       limitBallSpeed(ball);
       award(target.score, target.x, target.y, target.color, `target-${i}`);
       sound(760, .14, "sine", .05);
-    }
-  });
-}
-
-function collideReturnGuides() {
-  resolveReturnGuideOverlaps(game.ball, true);
-}
-
-function resolveReturnGuideOverlaps(ball, bounce) {
-  RETURN_GUIDES.forEach((points, guideIndex) => {
-    for (let i = 1; i < points.length; i++) {
-      const start = points[i - 1], end = points[i];
-      const dx = end.x - start.x, dy = end.y - start.y;
-      const t = Math.max(0, Math.min(1, ((ball.x - start.x) * dx + (ball.y - start.y) * dy) / (dx * dx + dy * dy)));
-      const closestX = start.x + t * dx, closestY = start.y + t * dy;
-      const offsetX = ball.x - closestX, offsetY = ball.y - closestY;
-      const distance = Math.hypot(offsetX, offsetY), minimum = ball.r + 3;
-      if (distance >= minimum) continue;
-      const length = Math.hypot(dx, dy);
-      let nx = distance ? offsetX / distance : -dy / length;
-      let ny = distance ? offsetY / distance : dx / length;
-      if (!distance && ball.vx * nx + ball.vy * ny > 0) {
-        nx = -nx;
-        ny = -ny;
-      }
-      ball.x = closestX + nx * minimum;
-      ball.y = closestY + ny * minimum;
-      const towardGuide = ball.vx * nx + ball.vy * ny;
-      if (bounce && towardGuide < 0) {
-        const tangentVx = (ball.vx - towardGuide * nx) * .97;
-        const tangentVy = (ball.vy - towardGuide * ny) * .97;
-        const restitution = .82;
-        ball.vx = tangentVx - restitution * towardGuide * nx;
-        ball.vy = tangentVy - restitution * towardGuide * ny;
-        limitBallSpeed(ball);
-        playWallImpact(ball, `return-guide-${guideIndex}`, -towardGuide);
-      }
     }
   });
 }
@@ -1304,7 +1239,7 @@ function updateSkill(dt) {
     const t = distance === 0 ? 1 : animation.progress / distance;
     ball.x = from.x + (to.x - from.x) * t;
     ball.y = from.y + (to.y - from.y) * t;
-    if (ball.y >= GAME_OVER_Y) {
+    if (hasClearedBottomDrain(ball)) {
       ball.drained = true;
       ball.skillAnimation = null;
       game.skillAnimation = null;
@@ -1339,7 +1274,6 @@ function updateSkill(dt) {
 
 function checkSkillHits() {
   const ball = game.ball;
-  if (collideDrainHole(ball)) return;
   BUMPERS.forEach((bumper, i) => {
     if (Math.hypot(ball.x - bumper.x, ball.y - bumper.y) < ball.r + bumper.r) {
       award(bumper.score, ball.x, ball.y, bumper.color, `bumper-${i}`);
@@ -1371,7 +1305,7 @@ function adjustBallPosition() {
       ball.y = target.y - target.h / 2 - ball.r - 2;
     }
   });
-  resolveReturnGuideOverlaps(ball, false);
+  collideReturnGuides(ball);
   ["left", "right"].forEach(side => {
     const { pivotX, pivotY, endX, endY } = flipperSegment(side, false);
     const dx = endX - pivotX, dy = endY - pivotY;
@@ -1385,7 +1319,6 @@ function adjustBallPosition() {
     }
   });
   collideTableWalls(ball);
-  if (collideDrainHole(ball)) return;
   ball.vx = 0; ball.vy = 120;
 }
 
@@ -1504,4 +1437,14 @@ function toast(message) {
   setTimeout(() => element.remove(), 3000);
 }
 
-renderSetup();
+async function initialize() {
+  try {
+    await loadWallGeometry();
+    renderSetup();
+  } catch (error) {
+    console.error("Could not load pinball wall geometry.", error);
+    app.innerHTML = '<main class="shell"><p role="alert">台の壁データを読み込めませんでした。再読み込みしてください。</p></main>';
+  }
+}
+
+initialize();

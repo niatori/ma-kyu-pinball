@@ -38,6 +38,8 @@ let activeStroke = 0;
 let drawing = false;
 let game = null;
 let wallGeometry = null;
+let BUMPERS = [];
+let TARGETS = [];
 let animationFrame = 0;
 let previousTime = 0;
 let audioContext = null;
@@ -120,7 +122,7 @@ function renderSetup() {
           </aside>
         </div>
       </section>
-      <footer class="footer"><span>魔球ピンボール</span><span>FLIPPERS: ← → / SPACE</span></footer>
+      <footer class="footer"><span>魔球ピンボール</span><span>SKILLS: 1 / 2 / 3　•　SPACE TO LAUNCH</span></footer>
     </main>`;
   drawStaticBoard(document.getElementById("setup-board"));
   const canvas = document.getElementById("draw-canvas");
@@ -276,6 +278,8 @@ async function loadWallGeometry() {
     design.coordinateSystem?.height !== WALL_SOURCE_HEIGHT ||
     !Array.isArray(design.polygons) ||
     !Array.isArray(design.containment?.segments) ||
+    !Array.isArray(design.objects?.bumpers) ||
+    !Array.isArray(design.objects?.targets) ||
     !Array.isArray(design.drain?.from) ||
     !Array.isArray(design.drain?.to) ||
     design.drain.solid !== false ||
@@ -312,6 +316,55 @@ async function loadWallGeometry() {
     left: scalePoint(design.drain.from).x,
     right: scalePoint(design.drain.to).x
   };
+  const bumperColors = {
+    bumper_left: "#55f3ff",
+    bumper_right: "#ff52da",
+    bumper_center: "#b8ff65"
+  };
+  const bumpers = design.objects.bumpers.map(object => {
+    if (!object || !object.id || !Number.isFinite(object.x) || !Number.isFinite(object.y) ||
+      !Number.isFinite(object.radius) || object.radius <= 0 ||
+      !Number.isFinite(object.score) || object.score <= 0 || !bumperColors[object.id]) {
+      throw new Error(`Wall design bumper is invalid: ${object?.id || "unknown"}`);
+    }
+    const center = scalePoint([object.x, object.y]);
+    return {
+      id: object.id,
+      x: center.x,
+      y: center.y,
+      r: object.radius * WALL_SCALE,
+      score: object.score,
+      color: bumperColors[object.id]
+    };
+  });
+  const targets = design.objects.targets.map(object => {
+    if (!object || !/^target_[1-5]$/.test(object.id) ||
+      !Number.isInteger(object.number) || object.number < 1 || object.number > 5 ||
+      !Number.isFinite(object.x) || !Number.isFinite(object.y) ||
+      !Number.isFinite(object.width) || object.width <= 0 ||
+      !Number.isFinite(object.height) || object.height <= 0 ||
+      !Number.isFinite(object.score) || object.score <= 0) {
+      throw new Error(`Wall design target is invalid: ${object?.id || "unknown"}`);
+    }
+    const center = scalePoint([object.x, object.y]);
+    return {
+      id: object.id,
+      number: object.number,
+      x: center.x,
+      y: center.y,
+      w: object.width * WALL_SCALE,
+      h: object.height * WALL_SCALE,
+      score: object.score
+    };
+  });
+  if (
+    bumpers.length !== 3 ||
+    bumpers.map(object => object.id).join(",") !== "bumper_left,bumper_right,bumper_center" ||
+    targets.length !== 5 ||
+    targets.map(object => object.id).join(",") !== "target_1,target_2,target_3,target_4,target_5"
+  ) {
+    throw new Error("Wall design has an incomplete bumper or target set.");
+  }
   const designPolygonById = new Map(design.polygons.map(polygon => [polygon.id, polygon]));
   const edgeYs = id => {
     const polygon = designPolygonById.get(id);
@@ -335,7 +388,9 @@ async function loadWallGeometry() {
   if (drain.right - drain.left !== design.drain.width * WALL_SCALE) {
     throw new Error("Wall design drain width does not match its vertices.");
   }
-  wallGeometry = { polygons, containment, drain, shooterEntry };
+  BUMPERS = bumpers;
+  TARGETS = targets;
+  wallGeometry = { polygons, containment, drain, shooterEntry, bumpers, targets };
 }
 
 function signedPolygonArea(vertices) {
@@ -385,20 +440,9 @@ function drawBoard(ctx, state, showEffects = true) {
   ctx.lineTo(LAUNCHER_CENTER, 884); ctx.stroke();
   ctx.fillStyle = "#263b49"; ctx.fillRect(LAUNCHER_LEFT + 4, 892, LAUNCHER_RIGHT - LAUNCHER_LEFT - 8, 10);
   ctx.strokeStyle = "#55f3ff"; ctx.lineWidth = 2; ctx.strokeRect(LAUNCHER_LEFT + 4, 892, LAUNCHER_RIGHT - LAUNCHER_LEFT - 8, 10);
-  bumper(ctx, 275, 260, 42, "#55f3ff", "10");
-  bumper(ctx, 425, 218, 48, "#ff52da", "20");
-  bumper(ctx, 545, 310, 38, "#b8ff65", "10");
-  bumper(ctx, 375, 390, 36, "#ffb84e", "15");
-  target(ctx, 190, 450, "50", "#ff52da");
-  target(ctx, 310, 490, "30", "#55f3ff");
-  target(ctx, 475, 470, "50", "#b8ff65");
-  target(ctx, 570, 540, "30", "#ffb84e");
-  for (let i = 0; i < 3; i++) {
-    ctx.beginPath(); ctx.arc(215 + i * 180, 130, 11, 0, Math.PI * 2); ctx.fillStyle = i === 1 ? "#ff52da" : "#55f3ff"; ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 13; ctx.fill(); ctx.shadowBlur = 0;
-  }
+  BUMPERS.forEach(object => bumper(ctx, object.x, object.y, object.r, object.color, String(object.score)));
+  TARGETS.forEach(object => drawNumberedTarget(ctx, object, Boolean(state?.targetHits?.has(object.id))));
   drawWallPolygons(ctx, "guide");
-  drawFlipper(ctx, "left", state && flippers.left, "#55f3ff");
-  drawFlipper(ctx, "right", state && flippers.right, "#ff52da");
   if (state) {
     const balls = state.balls?.length ? state.balls : [state.ball];
     const now = performance.now();
@@ -552,6 +596,25 @@ function target(ctx, x, y, label, color) {
   ctx.restore(); ctx.textAlign = "left";
 }
 
+function drawNumberedTarget(ctx, object, hit) {
+  const color = hit ? "#55f3ff" : "#c56bff";
+  ctx.save();
+  ctx.fillStyle = hit ? "#12303b" : "#20132d";
+  ctx.fillRect(object.x - object.w / 2, object.y - object.h / 2, object.w, object.h);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.6;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = hit ? 14 : 8;
+  ctx.strokeRect(object.x - object.w / 2, object.y - object.h / 2, object.w, object.h);
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "#fff";
+  ctx.font = "bold 9px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(String(object.number), object.x, object.y + .5);
+  ctx.restore();
+}
+
 function drawFlipper(ctx, side, active, color) {
   const { pivotX, pivotY, endX, endY } = flipperSegment(side, active);
   ctx.beginPath(); ctx.moveTo(pivotX, pivotY); ctx.lineTo(endX, endY);
@@ -587,7 +650,7 @@ function startGame() {
   game = {
     score: 0, ball: firstBall, balls: [firstBall], addedBalls: 0, timeToNextBall: BALL_SPAWN_INTERVAL,
     effects: [], skillEffects: [], trail: firstBall.trail, tableFlash: null, leaderBallId: firstBall.id,
-    cooldowns: [0, 0, 0], skillAnimation: null, hitLocks: new Set(), previousFlippers: { ...flippers }, running: true
+    cooldowns: [0, 0, 0], skillAnimation: null, hitLocks: new Set(), targetHits: new Set(), running: true
   };
   screen = "play";
   renderPlay();
@@ -609,12 +672,11 @@ function renderPlay() {
       <div class="play-layout">
         <section class="table-panel"><div class="table-heading"><div><div class="eyebrow"><span>03</span> LET'S PLAY</div><h1>魔球を放て。</h1></div><div class="multiplier"><span>TABLE</span><b>07</b></div></div>
           <div class="game-canvas-wrap"><canvas id="game-board" width="${WIDTH}" height="${HEIGHT}" aria-label="ピンボールゲーム盤"></canvas><div class="canvas-score"><span>SCORE</span><b id="canvas-score">${game.score.toLocaleString()}</b></div><div class="launch-overlay" id="launch-overlay"><b>READY</b><span>LAUNCH BALL</span><button data-action="launch" aria-label="ボールを発射">↑</button><small>SPACE / 発射ボタン</small></div><div class="skill-flash" id="skill-flash">MAGIC ✦</div></div>
-          <div class="controls"><div class="flipper-controls"><button class="flip-control" data-flipper="left"><span>◀</span> LEFT <kbd>←</kbd></button><button class="flip-control" data-flipper="right">RIGHT <kbd>→</kbd><span>▶</span></button></div><div class="mobile-hint">フリッパーをタップしてボールを弾こう</div></div>
           <div class="skill-dock">${LABELS.map((label, i) => `<button class="skill-button" data-use-skill="${i}" style="--skill:${COLORS[i]}" disabled><span class="skill-label">${label}</span><span class="skill-name">SKILL ${label}</span><span class="skill-cooldown" id="cooldown-${i}">READY</span><i class="cooldown-bar" id="cooldown-bar-${i}"></i></button>`).join("")}</div>
         </section>
         <aside class="side-panel"><div class="panel-top"><span class="eyebrow"><span>✦</span> TABLE STATUS</span><span class="live-pill">● ACTIVE</span></div><div class="side-score"><small>RUN SCORE</small><b id="side-score">${game.score.toLocaleString()}</b><span>PTS</span></div><div class="side-divider"></div><h3>魔球スキル</h3><div class="side-skills">${LABELS.map((label, i) => `<div class="side-skill"><span style="color:${COLORS[i]}">${label}</span><div><b>スキル ${label}</b><small>CT ${[5, 10, 15][i]} SEC</small></div><div class="mini-path" id="mini-path-${i}"></div></div>`).join("")}</div><div class="score-note"><span>✧</span><p>スキルは発射済みの全ボールに同時発動。先頭球は描いた向き、他の球はランダムな向きで移動します。</p></div><button class="quit-button" data-action="end-game">ゲームを終了する <span>↗</span></button></aside>
       </div>
-      <footer class="footer"><span>魔球ピンボール <i>©</i> ARCADE</span><span>FLIPPERS: ← → / SPACE TO LAUNCH</span></footer>
+      <footer class="footer"><span>魔球ピンボール <i>©</i> ARCADE</span><span>SPACE TO LAUNCH</span></footer>
     </main>`;
   const canvas = document.getElementById("game-board");
   const ctx = canvas.getContext("2d");
@@ -630,14 +692,8 @@ function renderPlay() {
   });
   app.querySelector('[data-action="launch"]').addEventListener("click", launchBall);
   app.querySelectorAll("[data-use-skill]").forEach(button => button.addEventListener("click", () => useSkill(Number(button.dataset.useSkill))));
-  app.querySelectorAll("[data-flipper]").forEach(button => {
-    const side = button.dataset.flipper;
-    button.addEventListener("pointerdown", () => { flippers[side] = true; button.classList.add("pressed"); });
-    ["pointerup", "pointerleave", "pointercancel"].forEach(type => button.addEventListener(type, () => { flippers[side] = false; button.classList.remove("pressed"); }));
-  });
   app.querySelector('[data-action="end-game"]').addEventListener("click", finishGame);
   window.addEventListener("keydown", handleKeyDown);
-  window.addEventListener("keyup", handleKeyUp);
   previousTime = performance.now();
   updateBallCountUI();
   animationFrame = requestAnimationFrame(gameLoop);
@@ -665,16 +721,11 @@ function launchBallFromShooter(ball) {
 
 function handleKeyDown(event) {
   if (screen !== "play") return;
-  if (["ArrowLeft", "ArrowRight", " "].includes(event.key)) event.preventDefault();
-  if (event.key === "ArrowLeft" || event.key.toLowerCase() === "a") flippers.left = true;
-  if (event.key === "ArrowRight" || event.key.toLowerCase() === "d") flippers.right = true;
-  if (event.key === " " && !game.ball.launched) launchBall();
+  if (event.key === " ") {
+    event.preventDefault();
+    if (!game.ball.launched) launchBall();
+  }
   if (["1", "2", "3"].includes(event.key)) useSkill(Number(event.key) - 1);
-}
-
-function handleKeyUp(event) {
-  if (event.key === "ArrowLeft" || event.key.toLowerCase() === "a") flippers.left = false;
-  if (event.key === "ArrowRight" || event.key.toLowerCase() === "d") flippers.right = false;
 }
 
 function useSkill(index) {
@@ -749,10 +800,8 @@ function gameLoop(now) {
 
 function updateGame(dt) {
   game.cooldowns = game.cooldowns.map(time => Math.max(0, time - dt));
-  const previousFlippers = game.previousFlippers;
   const activeBalls = game.balls.filter(ball => !ball.drained && ball.launched);
   if (!activeBalls.length) {
-    game.previousFlippers = { ...flippers };
     updateCooldownUI();
     return;
   }
@@ -768,12 +817,11 @@ function updateGame(dt) {
     if (ball.drained || !ball.launched) return;
     activateBall(ball);
     if (game.skillAnimation) updateSkill(dt);
-    else updateBallPhysics(dt, previousFlippers);
+    else updateBallPhysics(dt);
     ball.hitLocks = game.hitLocks;
     ball.trail = game.trail;
     ball.skillAnimation = game.skillAnimation;
   });
-  game.previousFlippers = { ...flippers };
   if (screen !== "play") return;
 
   collideBalls();
@@ -799,24 +847,12 @@ function activateBall(ball) {
   game.skillAnimation = ball.skillAnimation;
 }
 
-function updateBallPhysics(dt, previousFlippers = flippers) {
+function updateBallPhysics(dt) {
   const ball = game.ball;
   const substepCount = Math.max(1, Math.ceil(dt / MAX_PHYSICS_STEP));
   const step = dt / substepCount;
-  const previousPoses = {
-    left: flipperSegment("left", previousFlippers.left),
-    right: flipperSegment("right", previousFlippers.right)
-  };
-  const currentPoses = {
-    left: flipperSegment("left", flippers.left),
-    right: flipperSegment("right", flippers.right)
-  };
 
   for (let index = 0; index < substepCount; index++) {
-    const previousX = ball.x;
-    const previousY = ball.y;
-    const progressStart = index / substepCount;
-    const progressEnd = (index + 1) / substepCount;
     tickWallSoundCooldowns(ball, step);
     ball.vy += (ball.inLauncher ? 160 : 600) * step;
     ball.x += ball.vx * step;
@@ -838,13 +874,6 @@ function updateBallPhysics(dt, previousFlippers = flippers) {
       collideBumpers();
       collideTargets();
       collideReturnGuides();
-      ["left", "right"].forEach(side => {
-        const startPose = interpolateFlipperPose(previousPoses[side], currentPoses[side], progressStart);
-        const endPose = interpolateFlipperPose(previousPoses[side], currentPoses[side], progressEnd);
-        collideFlipper(
-          side, flippers[side], previousX, previousY, startPose, endPose, step
-        );
-      });
     }
     if (!ball.inLauncher && hasClearedBottomDrain(ball)) {
       ball.drained = true;
@@ -1041,25 +1070,12 @@ function collideBalls() {
   }
 }
 
-const BUMPERS = [
-  { x: 275, y: 260, r: 48, score: 100, color: "#55f3ff" },
-  { x: 425, y: 218, r: 54, score: 200, color: "#ff52da" },
-  { x: 545, y: 310, r: 44, score: 100, color: "#b8ff65" },
-  { x: 375, y: 390, r: 42, score: 150, color: "#ffb84e" }
-];
-const TARGETS = [
-  { x: 190, y: 450, w: 78, h: 30, score: 500, color: "#ff52da" },
-  { x: 310, y: 490, w: 78, h: 30, score: 300, color: "#55f3ff" },
-  { x: 475, y: 470, w: 78, h: 30, score: 500, color: "#b8ff65" },
-  { x: 570, y: 540, w: 78, h: 30, score: 300, color: "#ffb84e" }
-];
-
 function collideBumpers() {
   const ball = game.ball;
-  BUMPERS.forEach((bumper, i) => {
+  BUMPERS.forEach((bumper, index) => {
     const dx = ball.x - bumper.x, dy = ball.y - bumper.y, distance = Math.hypot(dx, dy), min = ball.r + bumper.r;
-    const lock = `bumper-${i}`;
-    if (!game.skillAnimation && distance > min + 12) game.hitLocks.delete(lock);
+    const lock = `bumper-${bumper.id}`;
+    if (!game.skillAnimation && distance >= min) game.hitLocks.delete(lock);
     if (distance >= min || distance === 0 || game.hitLocks.has(lock)) return;
     const nx = dx / distance, ny = dy / distance;
     ball.x = bumper.x + nx * (min + 1); ball.y = bumper.y + ny * (min + 1);
@@ -1067,31 +1083,65 @@ function collideBumpers() {
     ball.vx = (ball.vx - 2 * velocity * nx) * 1.12;
     ball.vy = (ball.vy - 2 * velocity * ny) * 1.12;
     limitBallSpeed(ball);
-    award(bumper.score, bumper.x, bumper.y, bumper.color, `bumper-${i}`);
-    sound(340 + i * 120, .11, "triangle", .045);
+    award(bumper.score, bumper.x, bumper.y, bumper.color, lock);
+    sound(340 + index * 120, .11, "triangle", .045);
   });
 }
 
 function collideTargets() {
   const ball = game.ball;
-  TARGETS.forEach((target, i) => {
-    const lock = `target-${i}`;
-    const outside = Math.abs(ball.x - target.x) > target.w / 2 + ball.r + 10 || Math.abs(ball.y - target.y) > target.h / 2 + ball.r + 10;
-    if (!game.skillAnimation && outside) game.hitLocks.delete(lock);
+  TARGETS.forEach(target => {
+    const lock = `target-${target.id}`;
+    const contact = circleRectangleContact(ball, target);
+    if (!contact) {
+      if (!game.skillAnimation) game.hitLocks.delete(lock);
+      return;
+    }
     if (game.hitLocks.has(lock)) return;
-    if (Math.abs(ball.x - target.x) > target.w / 2 + ball.r || Math.abs(ball.y - target.y) > target.h / 2 + ball.r) return;
-    if (game.skillAnimation) {
-      award(target.score, ball.x, ball.y, target.color, `target-${i}`);
-    } else {
-      ball.vy = -Math.max(330, Math.abs(ball.vy) + 230);
-      ball.vx += (ball.x - target.x) * 3;
-      limitBallSpeed(ball);
-      award(target.score, target.x, target.y, target.color, `target-${i}`);
+    if (!game.skillAnimation) {
+      ball.x += contact.nx * (contact.penetration + .01);
+      ball.y += contact.ny * (contact.penetration + .01);
+      const normalSpeed = ball.vx * contact.nx + ball.vy * contact.ny;
+      if (normalSpeed < 0) {
+        ball.vx -= 1.84 * normalSpeed * contact.nx;
+        ball.vy -= 1.84 * normalSpeed * contact.ny;
+        limitBallSpeed(ball);
+      }
       sound(760, .14, "sine", .05);
     }
+    awardTargetHit(target, target.x, target.y, lock);
   });
 }
 
+function circleRectangleContact(ball, rectangle) {
+  const left = rectangle.x - rectangle.w / 2;
+  const right = rectangle.x + rectangle.w / 2;
+  const top = rectangle.y - rectangle.h / 2;
+  const bottom = rectangle.y + rectangle.h / 2;
+  const closestX = Math.max(left, Math.min(right, ball.x));
+  const closestY = Math.max(top, Math.min(bottom, ball.y));
+  const dx = ball.x - closestX;
+  const dy = ball.y - closestY;
+  const distance = Math.hypot(dx, dy);
+  if (distance >= ball.r) return null;
+  if (distance > 1e-8) {
+    return { nx: dx / distance, ny: dy / distance, penetration: ball.r - distance };
+  }
+  return { nx: 1, ny: 0, penetration: ball.r + right - ball.x };
+}
+
+function awardTargetHit(target, x, y, lock) {
+  if (game.hitLocks.has(lock)) return;
+  award(target.score, x, y, "#c56bff", lock);
+  if (game.targetHits.has(target.id)) return;
+  game.targetHits.add(target.id);
+  if (game.targetHits.size !== TARGETS.length) return;
+  game.score += 500;
+  game.targetHits.clear();
+  updateScore();
+  createImpactEffect(x, y, "#55f3ff");
+  sound(980, .22, "sine", .04);
+}
 function interpolateFlipperPose(start, end, progress) {
   return {
     pivotX: start.pivotX,
@@ -1286,14 +1336,20 @@ function updateSkill(dt) {
 
 function checkSkillHits() {
   const ball = game.ball;
-  BUMPERS.forEach((bumper, i) => {
+  BUMPERS.forEach(bumper => {
+    const lock = `bumper-${bumper.id}`;
     if (Math.hypot(ball.x - bumper.x, ball.y - bumper.y) < ball.r + bumper.r) {
-      award(bumper.score, ball.x, ball.y, bumper.color, `bumper-${i}`);
+      award(bumper.score, ball.x, ball.y, bumper.color, lock);
+    } else {
+      ball.hitLocks.delete(lock);
     }
   });
-  TARGETS.forEach((target, i) => {
-    if (Math.abs(ball.x - target.x) < target.w / 2 + ball.r && Math.abs(ball.y - target.y) < target.h / 2 + ball.r) {
-      award(target.score, ball.x, ball.y, target.color, `target-${i}`);
+  TARGETS.forEach(target => {
+    const lock = `target-${target.id}`;
+    if (circleRectangleContact(ball, target)) {
+      awardTargetHit(target, ball.x, ball.y, lock);
+    } else {
+      ball.hitLocks.delete(lock);
     }
   });
 }
@@ -1313,23 +1369,13 @@ function adjustBallPosition() {
     });
   }
   TARGETS.forEach(target => {
-    if (Math.abs(ball.x - target.x) < target.w / 2 + ball.r && Math.abs(ball.y - target.y) < target.h / 2 + ball.r) {
-      ball.y = target.y - target.h / 2 - ball.r - 2;
+    const contact = circleRectangleContact(ball, target);
+    if (contact) {
+      ball.x += contact.nx * (contact.penetration + 2);
+      ball.y += contact.ny * (contact.penetration + 2);
     }
   });
   collideReturnGuides(ball);
-  ["left", "right"].forEach(side => {
-    const { pivotX, pivotY, endX, endY } = flipperSegment(side, false);
-    const dx = endX - pivotX, dy = endY - pivotY;
-    const t = Math.max(0, Math.min(1, ((ball.x - pivotX) * dx + (ball.y - pivotY) * dy) / (dx * dx + dy * dy)));
-    const closestX = pivotX + t * dx, closestY = pivotY + t * dy;
-    const offsetX = ball.x - closestX, offsetY = ball.y - closestY;
-    const distance = Math.hypot(offsetX, offsetY);
-    if (distance > 0 && distance < ball.r + FLIPPER_COLLISION_RADIUS) {
-      ball.x = closestX + offsetX / distance * (ball.r + FLIPPER_COLLISION_RADIUS + 1);
-      ball.y = closestY + offsetY / distance * (ball.r + FLIPPER_COLLISION_RADIUS + 1);
-    }
-  });
   collideTableWalls(ball);
   ball.vx = 0; ball.vy = 120;
 }
@@ -1353,7 +1399,6 @@ function finishGame() {
 function renderResult() {
   cancelAnimationFrame(animationFrame);
   window.removeEventListener("keydown", handleKeyDown);
-  window.removeEventListener("keyup", handleKeyUp);
   app.innerHTML = `
     <main class="shell result-shell"><header class="topbar"><a class="brand" href="#"><span class="brand-icon">✳</span><span><b>魔球ピンボール</b><small>NEON SKILL PINBALL</small></span></a><div class="top-status"><span class="live-dot"></span> GAME OVER</div></header>
       <section class="result-card"><div class="result-decoration">✦</div><div class="eyebrow"><span>04</span> RUN COMPLETE</div><h1>ナイスプレイ。</h1><p class="result-subtitle">魔球の軌跡がピンボール台を駆け抜けた。</p>

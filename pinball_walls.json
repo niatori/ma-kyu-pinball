@@ -186,48 +186,48 @@
           561
         ],
         [
-          165.2,
-          555.1
+          172.3,
+          556.8
         ],
         [
-          157.2,
-          548.1
+          168.8,
+          550.9
         ],
         [
-          149.4,
-          539.9
+          163.6,
+          543.3
         ],
         [
-          142.1,
-          530.5
+          157,
+          534.1
         ],
         [
-          135.4,
-          520
+          149.6,
+          523.4
         ],
         [
-          129.2,
-          508.4
+          141.8,
+          511.4
         ],
         [
-          123.7,
-          495.7
+          133.9,
+          498.2
         ],
         [
-          119,
-          482
+          126.5,
+          483.7
         ],
         [
-          115.2,
-          467.1
+          119.9,
+          468.3
         ],
         [
-          112.4,
-          451.3
+          114.7,
+          451.8
         ],
         [
-          110.6,
-          434.4
+          111.2,
+          434.5
         ],
         [
           110,
@@ -384,10 +384,6 @@
         [
           1383.5,
           430
-        ],
-        [
-          1358,
-          298.5
         ]
       ]
     },
@@ -1172,10 +1168,82 @@
     "solid": false,
     "gameOverCondition": "ball.center.y - ball.radius > 2048 (source coordinates); trigger once when ball is fully below field after passing the opening. No collision segment across the opening."
   },
+  "objects": {
+    "bumpers": [
+      {
+        "id": "bumper_left",
+        "x": 431,
+        "y": 892,
+        "radius": 78,
+        "score": 50
+      },
+      {
+        "id": "bumper_right",
+        "x": 1105,
+        "y": 892,
+        "radius": 78,
+        "score": 50
+      },
+      {
+        "id": "bumper_center",
+        "x": 768,
+        "y": 1102,
+        "radius": 83,
+        "score": 100
+      }
+    ],
+    "targets": [
+      {
+        "id": "target_1",
+        "number": 1,
+        "x": 121.5,
+        "y": 933,
+        "width": 25,
+        "height": 34,
+        "score": 50
+      },
+      {
+        "id": "target_2",
+        "number": 2,
+        "x": 121.5,
+        "y": 897,
+        "width": 25,
+        "height": 34,
+        "score": 50
+      },
+      {
+        "id": "target_3",
+        "number": 3,
+        "x": 121.5,
+        "y": 861,
+        "width": 25,
+        "height": 34,
+        "score": 50
+      },
+      {
+        "id": "target_4",
+        "number": 4,
+        "x": 121.5,
+        "y": 825,
+        "width": 25,
+        "height": 34,
+        "score": 50
+      },
+      {
+        "id": "target_5",
+        "number": 5,
+        "x": 121.5,
+        "y": 789,
+        "width": 25,
+        "height": 34,
+        "score": 50
+      }
+    ]
+  },
   "upperLeftPassage": {
     "islandId": "upper_left_island",
-    "minGapToLeftWallApproxPx": 90,
-    "minGapToTopWallApproxPx": 124,
+    "minGapToLeftWallApproxPx": 110,
+    "minGapToTopWallApproxPx": 125,
     "recommendedBallDiameterPx": 60,
     "estimatedOriginalGrayBallDiameterPx": 62,
     "keepIslandDisconnected": true
@@ -1186,6 +1254,7 @@
     "Launcher rail polygons guide the ball physically through the opening between top_arch and right_wall. Render and collide against the same vertices.",
     "Use uniform scaling (same factor for X/Y, including ball radius and containment segments).",
     "Circle vs segment collision with continuous detection or adequate substeps to prevent tunneling; apply only on the playable-facing boundary.",
-    "Ignore all non-black colored objects and transparent pixels."
+    "Ignore all non-black colored objects and transparent pixels.",
+    "Bumper and target positions, sizes and scores are defined in the same source-image pixel coordinate system and use uniform scaling."
   ]
 }
